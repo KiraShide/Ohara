@@ -2743,19 +2743,7 @@
         const ccValue = getCottonCandyValue(uid);
         const lbBadgeValue = getLimitBreakBadgeValue(uid);
         const rainbowFrameValue = getRainbowFrameValue(uid);
-        item.title = `${char.name || "character"} (#${char.id || ""})`;
-        if (isOwned && levelValue > 0) {
-          item.title += ` - Lv. ${levelLabel}`;
-        }
-        if (isOwned && ccValue > 0) {
-          item.title += ` - CC ${ccValue}`;
-        }
-        if (isOwned && lbBadgeValue > 0) {
-          item.title += ` - Limit Break ${lbBadgeValue}`;
-        }
-        if (isOwned && rainbowFrameValue > 0) {
-          item.title += rainbowFrameValue === 2 ? " - Super Rainbow" : " - Rainbow";
-        }
+        item.setAttribute("aria-label", `${char.name || "character"} (#${char.id || ""})`);
         if (isAllMode && !isOwned) {
           item.classList.add("is-owned");
         }
@@ -2769,6 +2757,14 @@
         img.fetchPriority = "low";
         setImgWithFallback(img, char.icon, char.iconFallback || PLACEHOLDER_IMG);
         item.appendChild(img);
+        const tooltip = document.createElement("span");
+        tooltip.className = "ap-item-tooltip";
+        const tooltipName = document.createElement("span");
+        tooltipName.textContent = char.name || "character";
+        const tooltipId = document.createElement("strong");
+        tooltipId.textContent = `#${char.id || ""}`;
+        tooltip.append(tooltipName, " ", tooltipId);
+        item.appendChild(tooltip);
         if (isOwned && levelValue > 0) {
           const levelBadge = document.createElement("span");
           levelBadge.className = "ap-item-level";
@@ -2883,6 +2879,42 @@
 
     requestAnimationFrame(applyDynamicMainPadding);
   }
+
+  function positionCharacterTooltip(item) {
+    const tooltip = item?.querySelector?.(".ap-item-tooltip");
+    if (!tooltip) return;
+    tooltip.style.setProperty("--tooltip-shift-x", "0px");
+    tooltip.style.setProperty("--tooltip-arrow-shift-x", "0px");
+    const itemRect = item.getBoundingClientRect();
+    const tooltipWidth = tooltip.offsetWidth;
+    const padding = 8;
+    const centeredLeft = itemRect.left + (itemRect.width / 2) - (tooltipWidth / 2);
+    const centeredRight = centeredLeft + tooltipWidth;
+    let shift = 0;
+    if (centeredLeft < padding) {
+      shift = padding - centeredLeft;
+    } else if (centeredRight > window.innerWidth - padding) {
+      shift = (window.innerWidth - padding) - centeredRight;
+    }
+    tooltip.style.setProperty("--tooltip-shift-x", `${Math.round(shift)}px`);
+    tooltip.style.setProperty("--tooltip-arrow-shift-x", `${Math.round(-shift)}px`);
+  }
+
+  function scheduleCharacterTooltipPosition(item) {
+    if (!item) return;
+    positionCharacterTooltip(item);
+    requestAnimationFrame(() => positionCharacterTooltip(item));
+  }
+
+  document.addEventListener("pointerover", (e) => {
+    const item = e.target.closest?.(".ap-item");
+    if (item) scheduleCharacterTooltipPosition(item);
+  });
+
+  document.addEventListener("focusin", (e) => {
+    const item = e.target.closest?.(".ap-item");
+    if (item) scheduleCharacterTooltipPosition(item);
+  });
 
   // Search UI
   if (searchInput && clearSearchBtn) {
