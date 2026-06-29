@@ -2773,15 +2773,24 @@
           const levelBadge = document.createElement("span");
           levelBadge.className = "ap-item-level";
           if (isLevelMax150) levelBadge.classList.add("is-level-max-150");
-          const levelPrefix = document.createElement("span");
-          levelPrefix.className = "ap-item-level-prefix";
-          levelPrefix.textContent = "Lv.";
-          const levelText = document.createElement("span");
-          levelText.className = "ap-item-level-value";
-          levelText.textContent = levelLabel;
-          if (isLevelMax99) levelText.classList.add("is-max-99");
-          if (isLevelMax150) levelText.classList.add("is-max");
-          levelBadge.append(levelPrefix, levelText);
+          const levelIcon = document.createElement("img");
+          levelIcon.className = "ap-item-level-icon";
+          levelIcon.alt = "";
+          levelIcon.draggable = false;
+          levelIcon.src = "assets/modal/common_lv.png";
+          if (isLevelMax99 || isLevelMax150) {
+            const maxIcon = document.createElement("img");
+            maxIcon.className = "ap-item-level-max-icon";
+            maxIcon.alt = "";
+            maxIcon.draggable = false;
+            maxIcon.src = isLevelMax150 ? "assets/modal/common_lv_max_02.png" : "assets/modal/common_lv_max.png";
+            levelBadge.append(levelIcon, maxIcon);
+          } else {
+            const levelText = document.createElement("span");
+            levelText.className = "ap-item-level-value";
+            levelText.textContent = levelLabel;
+            levelBadge.append(levelIcon, levelText);
+          }
           item.appendChild(levelBadge);
         }
         if (isOwned && ccValue > 0) {
