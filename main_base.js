@@ -2,6 +2,7 @@
 (() => {
   const body = document.body;
   const PLACEHOLDER_IMG = "assets/ui/rainbow_box_icon.png";
+  const CHARACTER_PLACEHOLDER_IMG = "assets/ui/noimage.png";
 
   // Data sources (from legacy code)
   const UNITS_URL = "https://raw.githubusercontent.com/2Shankz/optc-db.github.io/refs/heads/master/common/data/units.js";
@@ -11,12 +12,52 @@
   const DROPS_URL = "https://raw.githubusercontent.com/2Shankz/optc-db.github.io/refs/heads/master/common/data/drops.js";
   const THUMB_PRIMARY = "https://cdn.jsdelivr.net/gh/2Shankz/optc-db.github.io@master/api/images/thumbnail/glo";
   const THUMB_FALLBACK = "https://cdn.jsdelivr.net/gh/2Shankz/optc-db.github.io@master/api/images/thumbnail/jap";
+  const THUMB_PRIMARY_RAW = "https://raw.githubusercontent.com/2Shankz/optc-db.github.io/master/api/images/thumbnail/glo";
+  const THUMB_FALLBACK_RAW = "https://raw.githubusercontent.com/2Shankz/optc-db.github.io/master/api/images/thumbnail/jap";
   const ART_BASE = "https://cdn.jsdelivr.net/gh/2Shankz/optc-db.github.io@master/api/images/full/transparent";
   const ART_BASE_NOREF = "https://cdn.jsdelivr.net/gh/2Shankz/optc-db.github.io/api/images/full/transparent";
   const ART_BASE_RAW = "https://raw.githubusercontent.com/2Shankz/optc-db.github.io/master/api/images/full/transparent";
-  const EXCLUDED_IDS = new Set(["591","592","593","594","595","578","963","964","965"]);
+  const EXCLUDED_IDS = new Set([
+    ...Array.from({ length: 121 }, (_, i) => String(i + 78)),
+    ...Array.from({ length: 21 }, (_, i) => String(i + 269)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 300)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 342)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 347)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 368)),
+    ...Array.from({ length: 20 }, (_, i) => String(i + 470)),
+    ...Array.from({ length: 3 }, (_, i) => String(i + 490)),
+    ...Array.from({ length: 2 }, (_, i) => String(i + 493)),
+    ...Array.from({ length: 2 }, (_, i) => String(i + 610)),
+    ...Array.from({ length: 6 }, (_, i) => String(i + 618)),
+    ...Array.from({ length: 4 }, (_, i) => String(i + 624)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 691)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 817)),
+    ...Array.from({ length: 2 }, (_, i) => String(i + 822)),
+    ...Array.from({ length: 4 }, (_, i) => String(i + 824)),
+    ...Array.from({ length: 6 }, (_, i) => String(i + 957)),
+    ...Array.from({ length: 4 }, (_, i) => String(i + 1063)),
+    ...Array.from({ length: 2 }, (_, i) => String(i + 1067)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 1146)),
+    ...Array.from({ length: 3 }, (_, i) => String(i + 1493)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 1496)),
+    ...Array.from({ length: 8 }, (_, i) => String(i + 1638)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 1786)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 2222)),
+    ...Array.from({ length: 6 }, (_, i) => String(i + 2589)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 2715)),
+    ...Array.from({ length: 5 }, (_, i) => String(i + 2924)),
+    "237","238","239","240","241","242","243","244","245","246","266","267","331","468","469","519","527","553","555","557","1180","1999","2227","2228","2311","2312","2313","2314","2315","2316","2396","2397","2617","2662","591","592","593","594","595","578","963","964","965"
+  ]);
   const THUMB_JAP_PRIMARY_IDS = new Set(["4170","2909","2830","2784","4167"]);
   const THUMB_ID_OVERRIDES = new Map([["231", "232"], ["232", "231"]]);
+  const resolvedImageSourceCache = new Map();
+  const imagePreloadPromiseCache = new Map();
+  const imagePreloadQueue = [];
+  const IMAGE_PRELOAD_CONCURRENCY = 8;
+  const RENDER_EAGER_IMAGE_LIMIT = 90;
+  const BACKGROUND_ICON_PRELOAD_LIMIT = 140;
+  const BACKGROUND_ARTWORK_PRELOAD_LIMIT = 10;
+  let imagePreloadActive = 0;
 
   // ===== Ships =====
   const SHIPS_DATA_URL = "https://raw.githubusercontent.com/blzn50/optc-ships/refs/heads/master/src/data/units.ts";
@@ -272,11 +313,11 @@
   const TYPE_FILTER_KEY = "boxTypeFilter";
   const VALID_TYPE_FILTERS = ["str", "dex", "qck", "psy", "int", "dual", "vs"];
   const CATEGORY_FILTER_KEY = "boxCategoryFilter";
-  const VALID_CATEGORY_FILTERS = ["sugo", "rr", "f2p"];
+  const VALID_CATEGORY_FILTERS = ["sugo", "rr", "f2p", "shop"];
   const CLASS_FILTER_KEY = "boxClassFilter";
   const VALID_CLASS_FILTERS = ["fighter", "slasher", "striker", "shooter", "cerebral", "powerhouse", "driven", "free spirit"];
   const RARITY_FILTER_KEY = "boxRarityFilter";
-  const VALID_RARITY_FILTERS = ["1", "2", "3", "4", "5", "6", "6+"];
+  const VALID_RARITY_FILTERS = ["1", "2", "3", "4", "5", "5+", "6", "6+"];
   const PROGRESS_EXCLUDED_UIDS = new Set(["5014"]);
   const LEVEL_FILTER_KEY = "boxLevelFilter";
   const VALID_LEVEL_FILTERS = ["105", "110", "120", "130", "150"];
@@ -380,6 +421,12 @@
     const raw = String(char?.rarity || "").replace("★", "").trim();
     if (char?.isSixPlus || raw === "6+") return "6+";
     return VALID_RARITY_FILTERS.includes(raw) ? raw : "";
+  }
+  function shouldHideLowRarityFromBanner(char, page) {
+    if (page === "archive") return false;
+    const rarity = getCharRarityKey(char);
+    if (String(char?.banner || "").trim() === "Other") return rarity === "3";
+    return ["1", "2", "3"].includes(rarity);
   }
   function passesTypeFilter(char) {
     if (!selectedTypeFilters.size) return true;
@@ -696,12 +743,109 @@
     img.src = src;
   }
 
+  function configureFastImage(img, index = 0) {
+    if (!img) return;
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.draggable = false;
+    if (index < RENDER_EAGER_IMAGE_LIMIT) {
+      img.loading = "eager";
+      img.fetchPriority = "high";
+    } else {
+      img.loading = "lazy";
+      img.fetchPriority = "auto";
+    }
+  }
+
+  function pumpImagePreloadQueue() {
+    while (imagePreloadActive < IMAGE_PRELOAD_CONCURRENCY && imagePreloadQueue.length) {
+      const job = imagePreloadQueue.shift();
+      imagePreloadActive += 1;
+      job()
+        .catch(() => {})
+        .finally(() => {
+          imagePreloadActive = Math.max(0, imagePreloadActive - 1);
+          pumpImagePreloadQueue();
+        });
+    }
+  }
+
+  function preloadImageWithFallback(sourcesInput, options = {}) {
+    const normalizedSources = normalizeImageSources(sourcesInput);
+    const cacheKey = normalizedSources.join("\n");
+    const cachedSource = resolvedImageSourceCache.get(cacheKey);
+    if (cachedSource) return Promise.resolve(cachedSource);
+    const cachedPromise = imagePreloadPromiseCache.get(cacheKey);
+    if (cachedPromise) return cachedPromise;
+
+    let startPreload;
+    const promise = new Promise((resolve) => {
+      startPreload = () => {
+        let index = 0;
+        const tryNext = () => {
+          const src = normalizedSources[index] || PLACEHOLDER_IMG;
+          const preload = new Image();
+          preload.decoding = "async";
+          preload.referrerPolicy = "no-referrer";
+          preload.fetchPriority = options.priority || "auto";
+          preload.onload = () => {
+            if (src && src !== PLACEHOLDER_IMG) resolvedImageSourceCache.set(cacheKey, src);
+            resolve(src);
+          };
+          preload.onerror = () => {
+            index += 1;
+            if (index < normalizedSources.length) {
+              tryNext();
+            } else {
+              resolve(PLACEHOLDER_IMG);
+            }
+          };
+          preload.src = src;
+        };
+        tryNext();
+      };
+    });
+
+    imagePreloadPromiseCache.set(cacheKey, promise);
+    const run = () => {
+      startPreload();
+      return promise;
+    };
+    if (options.priority === "high") imagePreloadQueue.unshift(run);
+    else imagePreloadQueue.push(run);
+    pumpImagePreloadQueue();
+    return promise;
+  }
+
+  function preloadCharacterIcons(chars, limit = BACKGROUND_ICON_PRELOAD_LIMIT, priority = "auto") {
+    if (!Array.isArray(chars) || !chars.length) return;
+    chars.slice(0, limit).forEach((char) => {
+      preloadImageWithFallback(
+        [char?.iconSources || char?.icon, char?.iconFallback, CHARACTER_PLACEHOLDER_IMG],
+        { priority }
+      );
+    });
+  }
+
+  function preloadCharacterArtworks(chars, limit = BACKGROUND_ARTWORK_PRELOAD_LIMIT) {
+    if (!Array.isArray(chars) || !chars.length) return;
+    chars.slice(0, limit).forEach((char) => {
+      preloadImageWithFallback(char?.artworkSources || char?.artwork, { priority: "low" });
+    });
+  }
+
   function setImageWithFallback(img, ...sourcesInput) {
     if (!img) return;
     img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
     const token = String(Date.now() + Math.random());
     img.dataset.loadToken = token;
-    const sources = normalizeImageSources(...sourcesInput);
+    const normalizedSources = normalizeImageSources(...sourcesInput);
+    const cacheKey = normalizedSources.join("\n");
+    const cachedSource = resolvedImageSourceCache.get(cacheKey);
+    const sources = cachedSource
+      ? [cachedSource, ...normalizedSources.filter((src) => src !== cachedSource)]
+      : normalizedSources;
     let index = 0;
 
     const apply = () => {
@@ -721,6 +865,10 @@
     };
     img.onload = () => {
       if (img.dataset.loadToken !== token) return;
+      const loadedSrc = img.getAttribute("src") || "";
+      if (loadedSrc && loadedSrc !== PLACEHOLDER_IMG) {
+        resolvedImageSourceCache.set(cacheKey, loadedSrc);
+      }
       img.removeAttribute("data-load-error");
     };
     apply();
@@ -755,15 +903,28 @@
   function getThumbSources(id) {
     const key = String(id || "");
     const thumbKey = THUMB_ID_OVERRIDES.get(key) || key;
+    const gloSources = [
+      thumbUrl(thumbKey, THUMB_PRIMARY),
+      thumbUrl(thumbKey, THUMB_PRIMARY_RAW)
+    ];
+    const japSources = [
+      thumbUrl(thumbKey, THUMB_FALLBACK),
+      thumbUrl(thumbKey, THUMB_FALLBACK_RAW)
+    ];
+    const sources = THUMB_JAP_PRIMARY_IDS.has(thumbKey)
+      ? [...japSources, ...gloSources]
+      : [...gloSources, ...japSources];
     if (THUMB_JAP_PRIMARY_IDS.has(thumbKey)) {
       return {
-        primary: thumbUrl(thumbKey, THUMB_FALLBACK),
-        fallback: thumbUrl(thumbKey, THUMB_PRIMARY)
+        primary: sources[0],
+        fallback: sources[1],
+        sources
       };
     }
     return {
-      primary: thumbUrl(thumbKey, THUMB_PRIMARY),
-      fallback: thumbUrl(thumbKey, THUMB_FALLBACK)
+      primary: sources[0],
+      fallback: sources[1],
+      sources
     };
   }
 
@@ -783,11 +944,15 @@
   const tabSugo = document.getElementById("tab-sugo");
   const tabRR = document.getElementById("tab-rr");
   const tabF2P = document.getElementById("tab-f2p");
+  const tabShop = document.getElementById("tab-shop");
   const tabArchive = document.getElementById("tab-archive");
   const catalogOwnershipToggle = document.getElementById("catalog-ownership-toggle");
   const catalogOwnershipButtons = Array.from(document.querySelectorAll(".catalog-ownership-btn"));
-  const catalogTabs = [tabSugo, tabRR, tabF2P, tabArchive].filter(Boolean);
-  const PROGRESS_CATEGORY_LABELS = { sugo: "Sugo", rr: "Rare Recruit", f2p: "F2P" };
+  const catalogTabs = [tabSugo, tabRR, tabF2P, tabShop, tabArchive].filter(Boolean);
+  const PROGRESS_CATEGORY_LABELS = { sugo: "Sugo", rr: "Rare Recruit", f2p: "F2P", shop: "SHOP" };
+  const LOCKED_RR_BANNERS_FOR_SORTING = new Set(["Rare Recruit", "Limited", "Support", "Kizuna Clash", "Treasure Map", "Pirate Rumble"]);
+  const LOCKED_F2P_BANNERS_FOR_SORTING = new Set(["PKA", "Co-op", "Raid", "Colosseum", "Arena", "Ambush", "Treasure Map", "Kizuna Clash", "Pirate Rumble"]);
+  const LOCKED_SHOP_BANNERS_FOR_SORTING = new Set(["PKA", "Rumble", "Ray Shop"]);
 
   const selectionToggleBtn = document.getElementById("selection-toggle");
   const editPanel = document.getElementById("edit-panel");
@@ -860,7 +1025,7 @@
   let lightboxImg = null;
   let lightboxThumbImg = null;
   let lightboxRequestToken = 0;
-  const SPECIAL_ID_REPLACEMENTS = new Map();
+  const SPECIAL_ID_REPLACEMENTS = new Map([["201", "202"], ["213", "214"], ["264", "265"], ["319", "320"], ["323", "324"], ["326", "327"], ["354", "355"], ["387", "388"], ["461", "462"], ["521", "522"], ["523", "524"], ["525", "526"], ["559", "560"], ["568", "569"], ["577", "578"], ["629", "1550"], ["630", "631"], ["680", "681"], ["684", "685"], ["706", "707"], ["728", "729"], ["730", "731"], ["732", "733"], ["734", "735"], ["889", "890"], ["895", "896"], ["896", "1551"], ["932", "933"], ["1057", "1058"], ["1059", "1060"], ["1156", "1157"], ["1164", "1165"], ["1398", "1399"], ["1604", "1605"], ["1736", "1737"], ["1809", "1810"], ["1960", "1961"], ["1962", "1963"], ["2018", "2019"], ["2042", "2043"], ["2214", "2215"], ["2216", "2217"], ["2291", "2292"], ["2293", "2294"], ["2406", "2407"], ["2627", "2628"], ["2629", "2630"], ["2667", "2668"], ["2679", "2680"], ["2737", "2738"], ["2748", "2749"], ["2766", "2767"], ["2935", "3886"], ["2936", "3886"], ["2937", "2938"], ["2939", "2940"], ["2941", "2942"], ["2943", "2944"], ["2945", "2946"], ["2947", "2948"], ["2949", "2950"], ["2951", "2952"], ["3701", "3713"], ["4265", "4266"], ["4317", "4318"], ["4351", "4352"]]);
 
   // Data helpers (banners + evolutions)
   const BANNER_DEFS = [
@@ -882,28 +1047,36 @@
 
   const PAGE_BANNER_ORDER = {
     sugo: ["Super Sugo", "Anniversary", "Pirate Rumble", "Treasure Map", "Kizuna Clash", "Exchange", "Sugo", "Special"],
-    rr: ["Limited", "Promo", "Login Bonus", "Shop", "Pirate Rumble", "Treasure Map", "Kizuna Clash", "Support"],
+    rr: ["Rare Recruit", "Limited", "Pirate Rumble", "Treasure Map", "Kizuna Clash", "Support"],
     f2p: ["Story", "PKA", "Co-op", "Raid", "Colosseum", "Arena", "Ambush", "Treasure Map", "Kizuna Clash", "Fortnight", "Rookie", "Pirate Rumble", "Other"],
+    shop: ["PKA", "Rumble", "Ray Shop"],
     archive: ["Character Log"]
   };
   // Optional manual overrides for PKA IDs if needed.
   const PKA_UNIT_IDS_MANUAL = new Set([]);
-  const STORY_UNIT_IDS_MANUAL = new Set(["27", "32", "34", "36", "37", "40", "41", "42", "48", "50", "51", "52", "54", "56", "59", "60", "61", "62", "64", "68", "73", "200", "204", "206", "212", "215", "228", "229", "230", "234", "236", "290", "291", "293", "294", "295", "318", "322", "329", "332", "333", "335", "337", "341", "378", "380", "381", "382", "386", "396", "398", "400", "402", "405", "426", "427", "428", "429", "431", "432", "462", "463", "464", "465", "466", "467", "541", "542", "544", "546", "550", "563", "564", "565", "566", "567", "614", "615", "1387", "1388", "1389", "1397", "1446", "1447", "1448", "2052", "2124", "2125", "2128", "2130", "2230", "2317", "2318", "2319", "2595", "2596", "2598", "2599", "3002", "3003", "3091", "3092", "3093", "3194", "3196"]);
+  const PKA_SHO_UNIT_IDS_MANUAL = new Set(["2399", "2408", "2532", "2668", "2749", "2767", "2875", "2916", "2938", "2940", "2942", "2944", "2946", "2948", "2950", "2952", "3032", "3033", "3034", "3035", "3108", "3109", "3144", "3186", "3187", "3188", "3222", "3223", "3247", "3347", "3400", "3401", "3436", "3481", "3520", "3560", "3601", "3743", "3796", "3886", "4021", "4085", "4129", "4359", "4361"]);
+  const SHOP_RUMBLE_UNIT_IDS_MANUAL = new Set(["4362"]);
+  const COOP_UNIT_IDS_MANUAL = new Set(["4266", "4318"]);
+  const STORY_UNIT_IDS_MANUAL = new Set(["27", "32", "34", "36", "37", "40", "41", "42", "48", "50", "51", "52", "54", "56", "59", "60", "61", "62", "64", "68", "73", "200", "202", "204", "206", "212", "214", "215", "228", "229", "230", "234", "236", "290", "291", "293", "294", "295", "318", "320", "322", "324", "325", "327", "329", "332", "333", "335", "337", "341", "378", "380", "381", "382", "386", "388", "396", "398", "400", "402", "405", "425", "426", "427", "428", "429", "431", "432", "462", "463", "464", "465", "466", "467", "541", "542", "544", "546", "550", "563", "564", "565", "566", "567", "569", "614", "615", "631", "707", "729", "731", "733", "735", "738", "888", "890", "893", "966", "967", "968", "969", "970", "971", "972", "1058", "1060", "1061", "1155", "1157", "1223", "1224", "1225", "1226", "1279", "1342", "1343", "1344", "1347", "1348", "1349", "1350", "1351", "1387", "1388", "1389", "1397", "1428", "1446", "1447", "1448", "1501", "1502", "1503", "1549", "1550", "1551", "1556", "1557", "1558", "1559", "1560", "1561", "1633", "1634", "1635", "1717", "1737", "1781", "1783", "1785", "2002", "2005", "2052", "2053", "2054", "2055", "2124", "2125", "2128", "2129", "2130", "2230", "2317", "2318", "2319", "2595", "2596", "2598", "2599", "3002", "3003", "3091", "3092", "3093", "3193", "3194", "3196"]);
   const TREASURE_MAP_UNIT_IDS_MANUAL = new Set(["2439", "2632", "2661", "2880", "3444", "4364"]);
-  const KIZUNA_UNIT_IDS_MANUAL = new Set(["3620", "3903"]);
-  const FORTNIGHT_UNIT_IDS_MANUAL = new Set(["47", "338", "339", "419", "421", "422", "433", "434", "441", "442", "443", "460", "511", "572", "573", "581", "582", "584", "601", "608", "609", "636", "637", "657", "658", "666", "667", "690", "714", "716", "722", "741", "762", "763", "764", "765", "767", "768", "769", "798", "800", "810", "811", "849", "850", "853", "854", "867", "868", "886", "887", "898", "899", "920", "930", "947", "948", "949", "980", "981", "1004", "1006", "1012", "1013", "1014", "1039", "1051", "1052", "1070", "1073", "1097", "1098", "1110", "1113", "1136", "1138", "1139", "1169", "1171", "1205", "1206", "1216", "1217", "1218", "1244", "1255", "1256", "1289", "1290", "1302", "1329", "1330", "1333", "1334", "1359", "1386", "1427", "1452", "1470", "1471", "1510", "1511", "1512", "1521", "1522", "1548", "1566", "1582", "1598", "1599", "1607", "1608", "1625", "1626", "1650", "1671", "1672", "1691", "1692", "1725", "1767", "1768", "1776", "1819", "1820", "1844", "1857", "1865", "1893", "1920", "1931", "1932", "1949", "1966", "1980", "1995", "2045", "2046", "2057", "2058", "2088", "2089", "2090", "2091", "2093", "2094", "2095", "2144", "2167", "2178", "2179", "2220", "2221", "2254", "2255", "2278", "2279", "2328", "2350", "2352", "2378", "2379", "2429", "2458", "2459", "2492", "2493", "2520", "2521", "2522", "2523", "2525", "2526", "2527", "2572", "2573", "2634", "2636", "2637", "2638", "2639", "2640", "2641", "2666", "2693", "2694", "2724", "2752", "2753", "2783", "2975", "2976", "3086", "3286", "3287", "3305", "3477", "3795"]);
-  const ROOKIE_UNIT_IDS_MANUAL = new Set(["1564"]);
-  const COLISEUM_UNIT_IDS_MANUAL = new Set(["1460", "2513", "2530"]);
+  const KIZUNA_UNIT_IDS_MANUAL = new Set(["2630", "3620", "3903", "4363"]);
+  const FORTNIGHT_UNIT_IDS_MANUAL = new Set(["47", "338", "339", "419", "421", "422", "433", "434", "460", "511", "572", "573", "581", "582", "584", "601", "608", "609", "636", "637", "657", "658", "666", "667", "690", "714", "716", "722", "741", "762", "763", "764", "765", "767", "768", "769", "798", "800", "810", "811", "849", "850", "853", "854", "867", "868", "886", "887", "898", "920", "930", "947", "948", "949", "980", "981", "1004", "1006", "1012", "1013", "1014", "1039", "1051", "1052", "1070", "1073", "1097", "1098", "1110", "1113", "1136", "1138", "1139", "1169", "1171", "1205", "1206", "1216", "1217", "1218", "1244", "1255", "1256", "1289", "1290", "1302", "1329", "1330", "1333", "1334", "1359", "1386", "1427", "1452", "1470", "1471", "1510", "1511", "1512", "1521", "1522", "1548", "1566", "1582", "1598", "1599", "1607", "1608", "1625", "1626", "1650", "1671", "1672", "1691", "1692", "1725", "1767", "1768", "1776", "1819", "1820", "1844", "1857", "1865", "1920", "1931", "1932", "1949", "1966", "1980", "2045", "2057", "2058", "2088", "2089", "2090", "2091", "2093", "2094", "2144", "2167", "2178", "2179", "2220", "2221", "2254", "2255", "2278", "2279", "2328", "2350", "2352", "2378", "2379", "2429", "2458", "2459", "2492", "2493", "2520", "2522", "2525", "2526", "2527", "2572", "2573", "2634", "2636", "2637", "2638", "2639", "2640", "2641", "2666", "2693", "2694", "2724", "2752", "2753", "2783", "2975", "2976", "3086", "3286", "3287", "3305", "3477", "3713", "3795"]);
+  FORTNIGHT_UNIT_IDS_MANUAL.add("298");
+  FORTNIGHT_UNIT_IDS_MANUAL.add("299");
+  const ROOKIE_UNIT_IDS_MANUAL = new Set(["899", "1049", "1384", "1564", "1649", "1690", "1810", "1812", "1842", "1855", "1867", "1891", "1893", "1918", "1995", "1997", "2019", "2046", "2087", "2095", "2177", "2219", "2327", "2521", "2523", "2524"]);
+  const COLISEUM_UNIT_IDS_MANUAL = new Set(["1460", "2513", "2530", "5056"]);
   const PKA_EXCLUDED_TO_OTHER = new Set(["403", "419", "513", "746"]);
+  const RAID_UNIT_IDS_MANUAL = new Set(["265", "355", "933", "1165"]);
   const RAID_EXCLUDED_TO_OTHER = new Set(["1", "215", "217", "223", "293", "294", "295", "379", "380", "429", "519", "520", "527", "528", "553", "554", "555", "556", "557", "558", "708", "709", "773", "774", "775", "799", "986", "987", "988", "1115", "1175", "1177", "1208", "1210", "1387", "1388", "1389", "1446", "1447", "1549", "2396", "2397", "2662"]);
   const KIZUNA_EXCLUDED_TO_OTHER = new Set(["4130"]);
   const COLISEUM_EXCLUDED_TO_OTHER = new Set(["1459"]);
   const STORY_EXCLUDED_TO_OTHER = new Set(["2780"]);
   const FORTNIGHT_EXCLUDED_TO_STORY = new Set(["318", "322", "337", "341", "386", "405", "550", "1397", "1564"]);
-  const OTHER_REMOVED_ROOT_IDS = new Set(["269", "270", "271", "272", "273", "274", "275", "276", "277", "278", "279", "280", "281", "282", "283", "284", "285", "286", "287", "288"]);
+  const OTHER_REMOVED_ROOT_IDS = new Set(["269", "270", "271", "272", "273", "274", "275", "276", "277", "278", "279", "280", "281", "282", "283", "284", "285", "286", "287", "288", "520", "522", "524", "526", "528", "554", "556", "558", "560"]);
   const RR_PROMO_FORCED_ROOT_IDS = new Set([]);
   const RR_LOGIN_BONUS_FORCED_ROOT_IDS = new Set([]);
-  const RR_SHOP_FORCED_ROOT_IDS = new Set(["403", "746"]);
+  const RR_LIMITED_FORCED_ROOT_IDS = new Set(["520", "522", "524", "526", "528", "554", "556", "558", "560"]);
+  const RR_SHOP_FORCED_ROOT_IDS = new Set(["403", "746", "2347", "4352"]);
   let PKA_UNIT_IDS = new Set();
   let STORY_UNIT_IDS = new Set();
   let COOP_UNIT_IDS = new Set();
@@ -1084,6 +1257,7 @@
     if (PAGE_BANNER_ORDER.sugo.includes(b)) return "sugo";
     if (PAGE_BANNER_ORDER.rr.includes(b)) return "rr";
     if (PAGE_BANNER_ORDER.f2p.includes(b)) return "f2p";
+    if (PAGE_BANNER_ORDER.shop.includes(b)) return "shop";
     return fallback;
   }
 
@@ -1280,6 +1454,10 @@
     return isInComponentOrRoot(char, pkaRootSet, pkaComponentSet);
   }
 
+  function isPkaShoCharacter(char) {
+    return isInExactRootSet(char, PKA_SHO_UNIT_IDS_MANUAL);
+  }
+
   function isCoopCharacter(char) {
     return isInComponentOrRoot(char, COOP_UNIT_IDS, coopComponentSet);
   }
@@ -1373,6 +1551,8 @@
 
   function isRrLimitedCharacter(char) {
     const flags = char?.flags || {};
+    const idRoot = getIdRoot(char?.id);
+    if (RR_LIMITED_FORCED_ROOT_IDS.has(idRoot)) return true;
     // Keep current sealed priority: TM / Kizuna / PvP / Support stay in their own banners.
     if (hasFlag(flags, "tmlrr") || hasFlag(flags, "kclrr") || hasFlag(flags, "pflrr") || hasFlag(flags, "slrr")) {
       return false;
@@ -1436,26 +1616,47 @@
     return true;
   }
 
+  function isRegularRareRecruitCharacter(char) {
+    if (!char || char.isLegend) return false;
+    const flags = char.flags || {};
+    const banner = String(char?.banner || "").trim().toLowerCase();
+    if (
+      isRrSupportCharacter(char)
+      || isRrTreasureMapCharacter(char)
+      || isRrKizunaCharacter(char)
+      || isRrPirateRumbleCharacter(char)
+      || isRrLimitedCharacter(char)
+      || isRrPromoCharacter(char)
+      || isRrLoginBonusCharacter(char)
+      || isRrShopCharacter(char)
+    ) {
+      return false;
+    }
+    return hasFlag(flags, "rr") || banner === "rr" || banner === "other" || String(char?.catalogPage || "") === "rr";
+  }
+
   function getRrBannerForChar(char) {
     const idRoot = getIdRoot(char?.id);
-    if (RR_SHOP_FORCED_ROOT_IDS.has(idRoot)) return "Shop";
-    if (RR_LOGIN_BONUS_FORCED_ROOT_IDS.has(idRoot)) return "Login Bonus";
-    if (RR_PROMO_FORCED_ROOT_IDS.has(idRoot)) return "Promo";
+    if (RR_LOGIN_BONUS_FORCED_ROOT_IDS.has(idRoot)) return "Rare Recruit";
+    if (RR_PROMO_FORCED_ROOT_IDS.has(idRoot)) return "Rare Recruit";
     if (isRrPirateRumbleCharacter(char)) return "Pirate Rumble";
     if (isRrTreasureMapCharacter(char)) return "Treasure Map";
     if (isRrKizunaCharacter(char)) return "Kizuna Clash";
     if (isRrSupportCharacter(char)) return "Support";
     if (isRrLimitedCharacter(char)) return "Limited";
-    if (isRrPromoCharacter(char)) return "Promo";
-    if (isRrLoginBonusCharacter(char)) return "Login Bonus";
-    if (isRrShopCharacter(char)) return "Shop";
-    return "Other";
+    if (isRrPromoCharacter(char)) return "Rare Recruit";
+    if (isRrLoginBonusCharacter(char)) return "Rare Recruit";
+    if (isRegularRareRecruitCharacter(char)) return "Rare Recruit";
+    return "Rare Recruit";
   }
 
   function getF2pBannerForChar(char) {
     if (!isFarmableF2pCharacter(char)) return "Other";
     const idRoot = getIdRoot(char?.id);
     if (PKA_EXCLUDED_TO_OTHER.has(idRoot)) return "Other";
+    if (STORY_UNIT_IDS_MANUAL.has(idRoot)) return "Story";
+    if (isPkaShoCharacter(char)) return "PKA";
+    if (isRrShopCharacter(char)) return "Ray Shop";
     // Kizuna is strict: if it matches Kizuna drops, keep it in Kizuna.
     if (isKizunaCharacter(char)) return "Kizuna Clash";
     if (isPkaCharacter(char)) return "PKA";
@@ -1823,12 +2024,25 @@
     ensureLightbox();
     const requestToken = ++lightboxRequestToken;
     const finalAlt = alt || "Artwork";
-    const sources = normalizeImageSources(urlOrList);
+    const normalizedSources = normalizeImageSources(urlOrList);
+    const cacheKey = normalizedSources.join("\n");
+    const cachedSource = resolvedImageSourceCache.get(cacheKey);
+    const sources = cachedSource
+      ? [cachedSource, ...normalizedSources.filter((src) => src !== cachedSource)]
+      : normalizedSources;
     let index = 0;
+    preloadImageWithFallback(sources, { priority: "high" });
 
-    lightboxThumbImg.hidden = true;
-    lightboxThumbImg.removeAttribute("src");
-    lightboxThumbImg.alt = "";
+    const thumbSources = normalizeImageSources(thumbSrc);
+    if (thumbSources.length) {
+      lightboxThumbImg.hidden = false;
+      lightboxThumbImg.alt = finalAlt;
+      setImageWithFallback(lightboxThumbImg, thumbSources);
+    } else {
+      lightboxThumbImg.hidden = true;
+      lightboxThumbImg.removeAttribute("src");
+      lightboxThumbImg.alt = "";
+    }
     lightboxImg.alt = finalAlt;
     lightboxEl.classList.remove("has-full-artwork");
     lightboxEl.classList.add("is-loading");
@@ -1894,7 +2108,7 @@
       openLightbox(
         character.artworkSources || character.artwork,
         character.name || "Artwork",
-        character.icon || character.iconFallback
+        [character.iconSources || character.icon, character.iconFallback, CHARACTER_PLACEHOLDER_IMG]
       );
     };
 
@@ -1967,8 +2181,8 @@
         );
         PKA_UNIT_IDS = new Set([...PKA_UNIT_IDS_MANUAL, ...Array.from(rootsOf("PKA"))]);
         STORY_UNIT_IDS = new Set([...STORY_UNIT_IDS_MANUAL, ...Array.from(rootsOf("Story"))]);
-        COOP_UNIT_IDS = rootsOf("Co-op");
-        RAID_UNIT_IDS = rootsOf("Raid");
+        COOP_UNIT_IDS = new Set([...COOP_UNIT_IDS_MANUAL, ...Array.from(rootsOf("Co-op"))]);
+        RAID_UNIT_IDS = new Set([...RAID_UNIT_IDS_MANUAL, ...Array.from(rootsOf("Raid"))]);
         COLISEUM_UNIT_IDS = new Set([...COLISEUM_UNIT_IDS_MANUAL, ...Array.from(rootsOf("Colosseum"))]);
         ARENA_UNIT_IDS = rootsOf("Arena");
         AMBUSH_UNIT_IDS = rootsOf("Ambush");
@@ -2039,6 +2253,7 @@
               baseSortId: Number(baseSixId) || Number(id) || 0,
               icon: thumbSources.primary,
               iconFallback: thumbSources.fallback,
+              iconSources: thumbSources.sources,
               artwork: artUrl(id),
               artworkSources: getArtSources(id),
               __uid: String(id)
@@ -2223,6 +2438,68 @@
     const pct = getCompletionPercent(owned, total);
     progressFill.style.width = `${pct}%`;
     progressLabel.textContent = `${owned}/${total} (${pct.toFixed(1)}%)`;
+  }
+
+  function syncCatalogItemState(item, uid) {
+    if (!item || !uid) return;
+    const isOwned = isSelected(uid);
+    const levelValue = getLevelValue(uid);
+    const isLevelMax99 = levelValue === 99;
+    const isLevelMax150 = levelValue >= 150;
+    const levelLabel = (isLevelMax99 || isLevelMax150) ? "MAX" : String(levelValue);
+    const ccValue = getCottonCandyValue(uid);
+    const lbBadgeValue = getLimitBreakBadgeValue(uid);
+    const rainbowFrameValue = getRainbowFrameValue(uid);
+
+    item.classList.toggle("is-owned", catalogOwnershipMode === "all" && !isOwned);
+    item.classList.toggle("is-rainbow", isOwned && rainbowFrameValue === 1);
+    item.classList.toggle("is-super-rainbow", isOwned && rainbowFrameValue === 2);
+
+    item.querySelectorAll(".ap-item-level, .ap-item-cc, .ap-item-lb").forEach((el) => el.remove());
+    if (!isOwned) return;
+
+    if (levelValue > 0) {
+      const levelBadge = document.createElement("span");
+      levelBadge.className = "ap-item-level";
+      if (isLevelMax150) levelBadge.classList.add("is-level-max-150");
+      const levelIcon = document.createElement("img");
+      levelIcon.className = "ap-item-level-icon";
+      levelIcon.alt = "";
+      levelIcon.draggable = false;
+      levelIcon.src = "assets/modal/common_lv.png";
+      if (isLevelMax99 || isLevelMax150) {
+        const maxIcon = document.createElement("img");
+        maxIcon.className = "ap-item-level-max-icon";
+        maxIcon.alt = "";
+        maxIcon.draggable = false;
+        maxIcon.src = isLevelMax150 ? "assets/modal/common_lv_max_02.png" : "assets/modal/common_lv_max.png";
+        levelBadge.append(levelIcon, maxIcon);
+      } else {
+        const levelText = document.createElement("span");
+        levelText.className = "ap-item-level-value";
+        levelText.textContent = levelLabel;
+        levelBadge.append(levelIcon, levelText);
+      }
+      item.appendChild(levelBadge);
+    }
+    if (ccValue > 0) {
+      const ccBadge = document.createElement("span");
+      ccBadge.className = "ap-item-cc";
+      const ccText = document.createElement("span");
+      ccText.className = "ap-item-cc-value";
+      ccText.textContent = `+${ccValue}`;
+      ccBadge.append(ccText);
+      item.appendChild(ccBadge);
+    }
+    if (lbBadgeValue > 0) {
+      const lbBadge = document.createElement("img");
+      lbBadge.className = "ap-item-lb";
+      lbBadge.alt = lbBadgeValue === 2 ? "Limit Break Super Max" : "Limit Break Max";
+      lbBadge.decoding = "async";
+      lbBadge.loading = "lazy";
+      lbBadge.src = LIMIT_BREAK_BADGE_SRC[lbBadgeValue] || LIMIT_BREAK_BADGE_SRC[1];
+      item.appendChild(lbBadge);
+    }
   }
 
   function updateShipsProgress() {
@@ -2412,9 +2689,9 @@
     if (activeCatalogPage === "ships") { renderShipsCatalog(query); return; }
     const q = normalizeForSearch(query || "");
     const qDigits = String(query || "").replace(/\D/g, "");
-    const page = ["sugo", "rr", "f2p", "archive", "ships"].includes(activeCatalogPage) ? activeCatalogPage : "sugo";
+    const page = ["sugo", "rr", "f2p", "shop", "archive", "ships"].includes(activeCatalogPage) ? activeCatalogPage : "sugo";
     const getCatalogPoolForPage = (pageKey) => {
-      const safePage = ["sugo", "rr", "f2p", "archive", "ships"].includes(pageKey) ? pageKey : "sugo";
+      const safePage = ["sugo", "rr", "f2p", "shop", "archive", "ships"].includes(pageKey) ? pageKey : "sugo";
       if (safePage === "archive") {
         return characters
           .filter((c) => !/-[12]$/.test(String(c?.id || "")))
@@ -2423,28 +2700,49 @@
       const pool = safePage === "sugo"
       ? sugoRepresentatives.slice()
       : characters.filter((c) => {
+          const idRoot = getIdRoot(c?.id);
+          const manualPkaShop = safePage === "shop" && PKA_SHO_UNIT_IDS_MANUAL.has(idRoot);
+          const manualShopRumble = safePage === "shop" && SHOP_RUMBLE_UNIT_IDS_MANUAL.has(idRoot);
+          const rayShop = safePage === "shop" && isRrShopCharacter(c);
           const isEligibleForF2p = safePage === "f2p"
-            ? (!c.isLegend && !isBoosterEvolverCharacter(c) && !isRrSupportCharacter(c) && !isRrTreasureMapCharacter(c) && !isRrKizunaCharacter(c) && !isRrPirateRumbleCharacter(c) && !isRrLimitedCharacter(c) && !isRrPromoCharacter(c) && !isRrLoginBonusCharacter(c) && !isRrShopCharacter(c))
+            ? (!c.isLegend && !isBoosterEvolverCharacter(c) && !isRegularRareRecruitCharacter(c) && !isRrSupportCharacter(c) && !isRrTreasureMapCharacter(c) && !isRrKizunaCharacter(c) && !isRrPirateRumbleCharacter(c) && !isRrLimitedCharacter(c) && !isRrPromoCharacter(c) && !isRrLoginBonusCharacter(c) && !isRrShopCharacter(c) && !PKA_SHO_UNIT_IDS_MANUAL.has(idRoot) && !SHOP_RUMBLE_UNIT_IDS_MANUAL.has(idRoot))
             : true;
+          const isEligibleForShop = safePage === "shop" ? (manualPkaShop || manualShopRumble || rayShop) : true;
           const isEligibleForRr = safePage === "rr"
-            ? (isRrSupportCharacter(c) || isRrTreasureMapCharacter(c) || isRrKizunaCharacter(c) || isRrPirateRumbleCharacter(c) || isRrLimitedCharacter(c) || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c) || isRrShopCharacter(c))
+            ? (isRegularRareRecruitCharacter(c) || isRrSupportCharacter(c) || isRrTreasureMapCharacter(c) || isRrKizunaCharacter(c) || isRrPirateRumbleCharacter(c) || isRrLimitedCharacter(c) || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c))
             : true;
           const explicitF2p = safePage === "f2p" && isExplicitF2pCharacter(c);
+          const manualStoryF2p = safePage === "f2p" && STORY_UNIT_IDS_MANUAL.has(idRoot);
           const belongsToPage = safePage === "f2p"
-            ? (["f2p", "rr"].includes(String(c.catalogPage || "f2p")) || explicitF2p)
+            ? (["f2p", "rr"].includes(String(c.catalogPage || "f2p")) || explicitF2p || manualStoryF2p)
             : (safePage === "rr"
-              ? (String(c.catalogPage || "f2p") === "rr" || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c) || isRrShopCharacter(c))
-              : String(c.catalogPage || "f2p") === safePage);
-          return (c.isFinalEvo || explicitF2p)
+              ? (String(c.catalogPage || "f2p") === "rr" || isRrLimitedCharacter(c) || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c))
+              : (safePage === "shop"
+                ? (manualPkaShop || manualShopRumble || rayShop)
+                : String(c.catalogPage || "f2p") === safePage));
+          return (c.isFinalEvo || explicitF2p || manualStoryF2p || manualPkaShop || manualShopRumble || RR_SHOP_FORCED_ROOT_IDS.has(idRoot))
             && isEligibleForF2p
+            && isEligibleForShop
             && isEligibleForRr
             && belongsToPage
-            && (!isBlockedBySugoFamily(c) || explicitF2p);
+            && (!isBlockedBySugoFamily(c) || explicitF2p || manualStoryF2p || manualPkaShop || manualShopRumble || RR_SHOP_FORCED_ROOT_IDS.has(idRoot));
         });
-      const rawPoolForPage = safePage === "f2p"
+      const rawPoolForPage = safePage === "shop"
+        ? pool.map((c) => {
+            const idRoot = getIdRoot(c?.id);
+            return {
+              ...c,
+              banner: PKA_SHO_UNIT_IDS_MANUAL.has(idRoot)
+                ? "PKA"
+                : (SHOP_RUMBLE_UNIT_IDS_MANUAL.has(idRoot) ? "Rumble" : "Ray Shop")
+            };
+          })
+        : (safePage === "f2p"
         ? pool.map((c) => ({
             ...c,
-            banner: isPkaCharacter(c)
+            banner: isRrShopCharacter(c)
+              ? "Ray Shop"
+              : (isPkaCharacter(c)
               ? "PKA"
               : (isCoopCharacter(c)
                 ? "Co-op"
@@ -2460,32 +2758,69 @@
                           ? "Treasure Map"
                           : (isKizunaCharacter(c)
                             ? ((String(c?.id || "").includes("-") || KIZUNA_EXCLUDED_TO_OTHER.has(getIdRoot(c?.id))) ? "Other" : "Kizuna Clash")
-                        : (isRookieMissionCharacter(c)
-                          ? "Rookie"
-                          : (isPirateRumbleCharacter(c)
-                            ? "Pirate Rumble"
-                            : (isStoryCharacter(c) ? "Story" : "Other"))))))))))
+                          : (isRookieMissionCharacter(c)
+                            ? "Rookie"
+                            : (isPirateRumbleCharacter(c)
+                              ? "Pirate Rumble"
+                              : (isStoryCharacter(c) ? "Story" : "Other")))))))))))
           }))
         : (safePage === "rr"
           ? pool.map((c) => ({ ...c, banner: getRrBannerForChar(c) }))
-          : pool);
+          : pool));
       const adjustedF2pPool = safePage === "f2p"
         ? rawPoolForPage.map((c) => {
+            if (STORY_UNIT_IDS_MANUAL.has(getIdRoot(c?.id))) {
+              return { ...c, banner: "Story" };
+            }
             if (String(c?.banner || "") === "Other" && isFortnightCharacter(c)) {
               return { ...c, banner: "Fortnight" };
             }
             return c;
           })
         : rawPoolForPage;
-      const poolForPage = safePage === "f2p"
-        ? adjustedF2pPool.filter((c) => {
-            const banner = String(c?.banner || "");
-            if (banner === "Fortnight" && /-(1|2)$/.test(String(c?.id || ""))) return false;
-            const isOther = String(c?.banner || "") === "Other";
-            if (isOther && OTHER_REMOVED_ROOT_IDS.has(getIdRoot(c?.id))) return false;
-            return !(String(c?.id || "").includes("-") && isOther);
-          })
-        : adjustedF2pPool;
+      let poolForPage = adjustedF2pPool;
+      if (safePage === "f2p") {
+        const shouldKeepF2pEntry = (c) => {
+          const banner = String(c?.banner || "");
+          if (banner === "Fortnight" && /-(1|2)$/.test(String(c?.id || ""))) return false;
+          const isOther = String(c?.banner || "") === "Other";
+          if (isOther && c?.__archiveFallbackOther) return true;
+          if (isOther && OTHER_REMOVED_ROOT_IDS.has(getIdRoot(c?.id))) return false;
+          return !(String(c?.id || "").includes("-") && isOther);
+        };
+        const visibleF2pPool = adjustedF2pPool.filter(shouldKeepF2pEntry);
+        const knownUids = new Set();
+        const knownComponents = new Set();
+        const rememberKnown = (c) => {
+          const uid = String(c?.__uid || c?.id || "");
+          const comp = getComponentKeyForChar(c);
+          if (uid) knownUids.add(uid);
+          if (comp) knownComponents.add(comp);
+        };
+        sugoRepresentatives.forEach(rememberKnown);
+        visibleF2pPool.forEach(rememberKnown);
+        getCatalogPoolForPage("shop").forEach(rememberKnown);
+        const f2pWithArchiveOther = visibleF2pPool.slice();
+        characters.forEach((c) => {
+          const f2pBanner = isFarmableF2pCharacter(c) ? getF2pBannerForChar(c) : "";
+          const isRrCatalogChar = (c.isFinalEvo || (f2pBanner && f2pBanner !== "Story" && f2pBanner !== "Other"))
+            && (isRegularRareRecruitCharacter(c) || isRrSupportCharacter(c) || isRrTreasureMapCharacter(c) || isRrKizunaCharacter(c) || isRrPirateRumbleCharacter(c) || isRrLimitedCharacter(c) || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c))
+            && (String(c.catalogPage || "f2p") === "rr" || isRrPromoCharacter(c) || isRrLoginBonusCharacter(c))
+            && !isBlockedBySugoFamily(c);
+          if (isRrCatalogChar) rememberKnown(c);
+        });
+        characters.forEach((c) => {
+          if (/-[12]$/.test(String(c?.id || ""))) return;
+          if (OTHER_REMOVED_ROOT_IDS.has(getIdRoot(c?.id))) return;
+          const uid = String(c?.__uid || c?.id || "");
+          const comp = getComponentKeyForChar(c);
+          if ((uid && knownUids.has(uid)) || (comp && knownComponents.has(comp))) return;
+          f2pWithArchiveOther.push({ ...c, banner: "Other", __archiveFallbackOther: true });
+          if (uid) knownUids.add(uid);
+          if (comp) knownComponents.add(comp);
+        });
+        poolForPage = f2pWithArchiveOther;
+      }
       return dedupeByFamily(poolForPage, safePage);
     };
     const getCategoryFilterLookup = () => {
@@ -2531,7 +2866,7 @@
       const categories = VALID_CATEGORY_FILTERS.map((p) => {
         const categoryTotalSet = new Set();
         const categoryOwnedSet = new Set();
-        getCatalogPoolForPage(p).forEach((c) => {
+        getCatalogPoolForPage(p).filter((c) => !shouldHideLowRarityFromBanner(c, p)).forEach((c) => {
           const uid = String(c?.__uid || c?.id || "");
           if (!uid || isExcludedFromProgress(uid)) return;
           categoryTotalSet.add(uid);
@@ -2569,6 +2904,7 @@
       const categoryLookup = selectedCategoryFilters.size ? getCategoryFilterLookup() : null;
       filtered = filtered.filter((c) => passesCharacterFilters(c) && passesCategoryFilter(c, categoryLookup));
     }
+    filtered = filtered.filter((c) => !shouldHideLowRarityFromBanner(c, page));
 
     const sortBy = getCurrentSortKey();
     filtered.sort((a, b) => {
@@ -2610,29 +2946,61 @@
 
       const grid = document.createElement("div");
       grid.className = "ap-grid ap-grid-inner";
-      filtered.forEach((char) => {
+      const archiveSourceByUid = new Map();
+      const archiveSourceByComponent = new Map();
+      VALID_CATEGORY_FILTERS.forEach((category) => {
+        const categoryLabel = PROGRESS_CATEGORY_LABELS[category] || category;
+        getCatalogPoolForPage(category).forEach((c) => {
+          const uid = String(c?.__uid || c?.id || "");
+          const comp = getComponentKeyForChar(c);
+          const bannerLabel = String(c?.banner || "").trim();
+          const label = bannerLabel || categoryLabel;
+          const source = { label, category };
+          if (uid && !archiveSourceByUid.has(uid)) archiveSourceByUid.set(uid, source);
+          if (comp && !archiveSourceByComponent.has(comp)) archiveSourceByComponent.set(comp, source);
+        });
+      });
+      filtered.forEach((char, imageIndex) => {
         const item = document.createElement("button");
         item.type = "button";
         item.className = "ap-item";
+        const uid = String(char?.__uid || char?.id || "");
+        const comp = getComponentKeyForChar(char);
+        const source = archiveSourceByUid.get(uid) || archiveSourceByComponent.get(comp) || { label: "Other", category: "archive" };
         item.title = `${char.name || "character"} (#${char.id || ""})`;
 
         const img = document.createElement("img");
         img.alt = char.name || "character";
-        img.loading = "lazy";
-        img.decoding = "async";
-        img.fetchPriority = "low";
-        setImgWithFallback(img, char.icon, char.iconFallback || PLACEHOLDER_IMG);
+        configureFastImage(img, imageIndex);
+        setImageWithFallback(img, char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG);
         item.appendChild(img);
+        const tooltip = document.createElement("span");
+        tooltip.className = "ap-item-tooltip";
+        const tooltipName = document.createElement("span");
+        tooltipName.textContent = char.name || "character";
+        const tooltipId = document.createElement("strong");
+        tooltipId.textContent = `#${char.id || ""}`;
+        const tooltipSource = document.createElement("span");
+        tooltipSource.className = `ap-item-tooltip-source is-${source.category}`;
+        tooltipSource.textContent = source.label;
+        tooltip.append(tooltipName, " ", tooltipId, tooltipSource);
+        item.appendChild(tooltip);
 
         item.addEventListener("click", (e) => {
           e.stopPropagation();
-          openLightbox(char.artworkSources || char.artwork, char.name || "Artwork", char.icon || char.iconFallback);
+          openLightbox(
+            char.artworkSources || char.artwork,
+            char.name || "Artwork",
+            [char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG]
+          );
         });
 
         grid.appendChild(item);
       });
 
       characterList.appendChild(grid);
+      preloadCharacterIcons(filtered, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
+      preloadCharacterArtworks(filtered);
       requestAnimationFrame(applyDynamicMainPadding);
       return;
     }
@@ -2693,10 +3061,17 @@
       return;
     }
 
+    const renderedCharacters = [];
+    let renderedImageIndex = 0;
     ordered.forEach((banner) => {
       const section = document.createElement("div");
       section.className = "ap-section";
       if (page === "sugo") section.classList.add("is-sugo");
+      const isSortingLockedBanner = page === "sugo"
+        || (page === "rr" && LOCKED_RR_BANNERS_FOR_SORTING.has(String(banner || "")))
+        || (page === "f2p" && LOCKED_F2P_BANNERS_FOR_SORTING.has(String(banner || "")))
+        || (page === "shop" && LOCKED_SHOP_BANNERS_FOR_SORTING.has(String(banner || "")));
+      if (isSortingLockedBanner) section.classList.add("is-locked");
 
       const header = document.createElement("button");
       header.type = "button";
@@ -2711,10 +3086,21 @@
 
       const title = document.createElement("div");
       title.className = "ap-section-title";
-      title.textContent = banner;
+      const titleText = document.createElement("span");
+      titleText.textContent = banner;
+      title.append(titleText);
+      if (isSortingLockedBanner) {
+        const lockIcon = document.createElement("span");
+        lockIcon.className = "ap-section-lock";
+        lockIcon.setAttribute("aria-hidden", "true");
+        lockIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+        title.append(lockIcon);
+      }
 
       const count = document.createElement("div");
       count.className = "ap-section-count";
+      count.dataset.owned = String(ownedCount);
+      count.dataset.total = String(totalInBanner);
       count.innerHTML = buildBannerCompletionMarkup(ownedCount, totalInBanner);
       if (isComplete) section.classList.add("is-complete");
       header.append(title, count);
@@ -2731,6 +3117,7 @@
         });
       }
       charsInBanner.forEach((char) => {
+        renderedCharacters.push(char);
         const item = document.createElement("button");
         item.type = "button";
         item.className = "ap-item";
@@ -2752,10 +3139,8 @@
 
         const img = document.createElement("img");
         img.alt = char.name || "character";
-        img.loading = "lazy";
-        img.decoding = "async";
-        img.fetchPriority = "low";
-        setImgWithFallback(img, char.icon, char.iconFallback || PLACEHOLDER_IMG);
+        configureFastImage(img, renderedImageIndex++);
+        setImageWithFallback(img, char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG);
         item.appendChild(img);
         const tooltip = document.createElement("span");
         tooltip.className = "ap-item-tooltip";
@@ -2820,7 +3205,11 @@
             return;
           }
           if (shouldOpenArtworkOnClick) {
-            openLightbox(char.artworkSources || char.artwork, char.name || "Artwork", char.icon || char.iconFallback);
+            openLightbox(
+              char.artworkSources || char.artwork,
+              char.name || "Artwork",
+              [char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG]
+            );
             return;
           }
           if (!uid) return;
@@ -2858,6 +3247,19 @@
             return;
           }
           toggleSelection(uid);
+          if (isAllMode) {
+            const nowOwned = isSelected(uid);
+            syncCatalogItemState(item, uid);
+            const previousOwned = Math.max(0, Math.round(Number(count.dataset.owned) || 0));
+            const total = Math.max(0, Math.round(Number(count.dataset.total) || totalInBanner || 0));
+            const nextOwned = Math.max(0, Math.min(total, previousOwned + (nowOwned ? 1 : -1)));
+            count.dataset.owned = String(nextOwned);
+            count.innerHTML = buildBannerCompletionMarkup(nextOwned, total);
+            section.classList.toggle("is-complete", total > 0 && nextOwned >= total);
+            updateGlobalProgress();
+            requestAnimationFrame(applyDynamicMainPadding);
+            return;
+          }
           renderCharacters(searchInput?.value || "");
         });
 
@@ -2870,13 +3272,23 @@
         header.setAttribute("aria-expanded", String(!isOpen));
         grid.classList.toggle("is-collapsed", isOpen);
         if (isOpen) openBannerSet.delete(key);
-        else openBannerSet.add(key);
+        else {
+          openBannerSet.add(key);
+          preloadCharacterIcons(charsInBanner, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
+          preloadCharacterArtworks(charsInBanner);
+        }
       });
 
       section.append(header, grid);
       characterList.appendChild(section);
     });
 
+    const initiallyVisibleCharacters = renderedCharacters.filter((char) => {
+      const banner = String(char?.banner || "").trim() || "Other";
+      return openBannerSet.has(`${page}::${banner}`);
+    });
+    preloadCharacterIcons(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
+    preloadCharacterArtworks(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters);
     requestAnimationFrame(applyDynamicMainPadding);
   }
 
@@ -2885,9 +3297,17 @@
     if (!tooltip) return;
     tooltip.style.setProperty("--tooltip-shift-x", "0px");
     tooltip.style.setProperty("--tooltip-arrow-shift-x", "0px");
+    tooltip.classList.remove("is-below");
     const itemRect = item.getBoundingClientRect();
     const tooltipWidth = tooltip.offsetWidth;
+    const tooltipHeight = tooltip.offsetHeight;
     const padding = 8;
+    const gap = 7;
+    const scrollAreaRect = item.closest("main")?.getBoundingClientRect();
+    const visibleTop = Math.max(padding, (scrollAreaRect?.top || 0) + padding);
+    const shouldShowBelow = itemRect.top - tooltipHeight - gap < visibleTop
+      && window.innerHeight - itemRect.bottom > itemRect.top;
+    tooltip.classList.toggle("is-below", shouldShowBelow);
     const centeredLeft = itemRect.left + (itemRect.width / 2) - (tooltipWidth / 2);
     const centeredRight = centeredLeft + tooltipWidth;
     let shift = 0;
@@ -2908,7 +3328,8 @@
 
   document.addEventListener("pointerover", (e) => {
     const item = e.target.closest?.(".ap-item");
-    if (item) scheduleCharacterTooltipPosition(item);
+    if (!item || item.contains(e.relatedTarget)) return;
+    scheduleCharacterTooltipPosition(item);
   });
 
   document.addEventListener("focusin", (e) => {
@@ -2955,7 +3376,7 @@
   });
 
   function setActiveCatalogPage(page) {
-    const next = ["sugo", "rr", "f2p", "archive", "ships"].includes(page) ? page : "sugo";
+    const next = ["sugo", "rr", "f2p", "shop", "archive", "ships"].includes(page) ? page : "sugo";
     const previous = activeCatalogPage;
     if (previous && previous !== next) {
       // Close expanded banners from the page we are leaving.
@@ -3003,7 +3424,7 @@
       const target = btn.dataset.page || "sugo";
       if (target === "archive" && activeCatalogPage === "archive") {
         const prev = localStorage.getItem("catalogPagePrev");
-        const fallback = ["sugo", "rr", "f2p", "ships"].includes(prev) ? prev : "sugo";
+        const fallback = ["sugo", "rr", "f2p", "shop", "ships"].includes(prev) ? prev : "sugo";
         setActiveCatalogPage(fallback);
         return;
       }
@@ -3025,7 +3446,7 @@
       deactivateSelectionMode();
       if (activeCatalogPage === "ships") {
         const prev = localStorage.getItem("catalogPagePrev");
-        const fallback = ["sugo", "rr", "f2p"].includes(prev) ? prev : "sugo";
+        const fallback = ["sugo", "rr", "f2p", "shop"].includes(prev) ? prev : "sugo";
         setActiveCatalogPage(fallback);
         return;
       }
@@ -3484,7 +3905,7 @@
   });
 
   const BACKUP_FILE_PREFIX = "optc-sugo-manager-backup";
-  const CATALOG_PAGES = ["sugo", "rr", "f2p", "archive", "ships"];
+  const CATALOG_PAGES = ["sugo", "rr", "f2p", "shop", "archive", "ships"];
 
   function cloneJsonSafe(value, fallback) {
     try {
@@ -3879,6 +4300,7 @@
   const filterStatSugo = document.getElementById("filter-stat-sugo");
   const filterStatRR = document.getElementById("filter-stat-rr");
   const filterStatF2P = document.getElementById("filter-stat-f2p");
+  const filterStatShop = document.getElementById("filter-stat-shop");
   const categoryFilterOptions = document.getElementById("category-filter-options");
   const categoryFilterClear = document.getElementById("category-filter-clear");
   const typeFilterOptions = document.getElementById("type-filter-options");
@@ -3910,6 +4332,7 @@
     if (filterStatSugo) filterStatSugo.textContent = String(stats.sugo ?? 0);
     if (filterStatRR) filterStatRR.textContent = String(stats.rr ?? 0);
     if (filterStatF2P) filterStatF2P.textContent = String(stats.f2p ?? 0);
+    if (filterStatShop) filterStatShop.textContent = String(stats.shop ?? 0);
   }
   function refreshFiltersUI() {
     categoryFilterOptions?.querySelectorAll(".category-filter-item").forEach((btn) => {

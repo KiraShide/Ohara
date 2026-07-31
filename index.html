@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Box Manager</title>
+  <title>Ohara Database</title>
+  <meta name="application-name" content="Ohara Database" />
+  <meta name="apple-mobile-web-app-title" content="Ohara Database" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
@@ -99,6 +101,13 @@
       <button id="tab-f2p" class="catalog-tab" type="button" role="tab" aria-selected="false" data-page="f2p">
         <img class="catalog-tab-icon catalog-tab-icon-img" src="assets/ui/f2p_tab_icon.png" alt="" aria-hidden="true" />
         <span>F2P</span>
+      </button>
+      <button id="tab-shop" class="catalog-tab catalog-tab-icon-only" type="button" role="tab" aria-selected="false" data-page="shop" aria-label="Shop" title="Shop">
+        <svg class="catalog-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="9" cy="20" r="1.5" fill="currentColor"/>
+          <circle cx="18" cy="20" r="1.5" fill="currentColor"/>
+          <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.4L21 8H7" stroke="currentColor" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
       </button>
     </div>
     <div id="catalog-ownership-toggle" class="catalog-ownership" role="group" aria-label="Ownership display">
@@ -249,6 +258,10 @@
             <span class="filter-stat-label">F2P</span>
             <span id="filter-stat-f2p" class="filter-stat-value">0</span>
           </div>
+          <div class="filter-stat">
+            <span class="filter-stat-label">SHOP</span>
+            <span id="filter-stat-shop" class="filter-stat-value">0</span>
+          </div>
         </div>
 
         <section class="fp-section filter-section">
@@ -268,6 +281,14 @@
             <button class="category-filter-item" type="button" data-category="f2p" aria-pressed="false" title="F2P">
               <img src="assets/ui/f2p_tab_icon.png" alt="" aria-hidden="true" />
               <span>F2P</span>
+            </button>
+            <button class="category-filter-item" type="button" data-category="shop" aria-pressed="false" title="Shop">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="9" cy="20" r="1.5" fill="currentColor"/>
+                <circle cx="18" cy="20" r="1.5" fill="currentColor"/>
+                <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.4L21 8H7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>SHOP</span>
             </button>
           </div>
         </section>
@@ -316,6 +337,7 @@
             <button class="rarity-filter-item" type="button" data-rarity="3" aria-pressed="false" title="3 stars">3★</button>
             <button class="rarity-filter-item" type="button" data-rarity="4" aria-pressed="false" title="4 stars">4★</button>
             <button class="rarity-filter-item" type="button" data-rarity="5" aria-pressed="false" title="5 stars">5★</button>
+            <button class="rarity-filter-item" type="button" data-rarity="5+" aria-pressed="false" title="5+ stars">5+★</button>
             <button class="rarity-filter-item" type="button" data-rarity="6" aria-pressed="false" title="6 stars">6★</button>
             <button class="rarity-filter-item" type="button" data-rarity="6+" aria-pressed="false" title="6+ stars">6+★</button>
           </div>
