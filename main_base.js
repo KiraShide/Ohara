@@ -838,6 +838,8 @@
     if (!img) return;
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
+    img.classList.add("img-fade");
+    img.classList.remove("is-loaded");
     const token = String(Date.now() + Math.random());
     img.dataset.loadToken = token;
     const normalizedSources = normalizeImageSources(...sourcesInput);
@@ -848,9 +850,14 @@
       : normalizedSources;
     let index = 0;
 
+    const markLoaded = () => {
+      img.classList.add("is-loaded");
+    };
+
     const apply = () => {
       if (img.dataset.loadToken !== token) return;
       setImgSrcIfChanged(img, sources[index] || PLACEHOLDER_IMG);
+      if (img.complete && img.naturalWidth > 0) markLoaded();
     };
 
     img.onerror = () => {
@@ -862,6 +869,7 @@
       }
       img.onerror = null;
       setImgSrcIfChanged(img, PLACEHOLDER_IMG);
+      markLoaded();
     };
     img.onload = () => {
       if (img.dataset.loadToken !== token) return;
@@ -870,9 +878,11 @@
         resolvedImageSourceCache.set(cacheKey, loadedSrc);
       }
       img.removeAttribute("data-load-error");
+      markLoaded();
     };
     apply();
   }
+
 
   function setImgWithFallback(img, primary, secondary) {
     setImageWithFallback(img, primary, secondary);
@@ -941,6 +951,7 @@
   const progressDetailRate = document.getElementById("progress-detail-rate");
   const progressDetailList = document.getElementById("progress-detail-list");
   const characterList = document.getElementById("character-list");
+  const expandAllToggle = document.getElementById("expand-all-toggle");
   const tabSugo = document.getElementById("tab-sugo");
   const tabRR = document.getElementById("tab-rr");
   const tabF2P = document.getElementById("tab-f2p");
@@ -3270,6 +3281,7 @@
           preloadCharacterIcons(charsInBanner, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
           preloadCharacterArtworks(charsInBanner);
         }
+        syncExpandAllToggle();
       });
 
       section.append(header, grid);
@@ -3282,6 +3294,7 @@
     });
     preloadCharacterIcons(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
     preloadCharacterArtworks(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters);
+    syncExpandAllToggle();
     requestAnimationFrame(applyDynamicMainPadding);
   }
 
@@ -3366,6 +3379,51 @@
     btn.addEventListener("click", () => {
       setCatalogOwnershipMode(String(btn.dataset.mode || "all"));
     });
+  });
+
+  function getBannerSections() {
+    return Array.from(characterList?.querySelectorAll(".ap-section") || []).filter(
+      (section) => section.querySelector(".ap-section-header") && section.querySelector(".ap-grid-inner")
+    );
+  }
+
+  function syncExpandAllToggle() {
+    if (!expandAllToggle) return;
+    const sections = getBannerSections();
+    const hasSections = sections.length > 0;
+    expandAllToggle.disabled = !hasSections;
+    const openCount = sections.filter(
+      (section) => section.querySelector(".ap-section-header").getAttribute("aria-expanded") === "true"
+    ).length;
+    // Switch to "collapse all" as soon as more than one banner is open.
+    const collapseMode = openCount > 1;
+    expandAllToggle.classList.toggle("is-on", collapseMode);
+    expandAllToggle.setAttribute("aria-pressed", String(collapseMode));
+    const label = collapseMode ? "Collapse all banners" : "Expand all banners";
+    expandAllToggle.title = label;
+    expandAllToggle.setAttribute("aria-label", label);
+  }
+
+  function setAllBannersOpen(shouldOpen) {
+    const sections = getBannerSections();
+    sections.forEach((section) => {
+      const header = section.querySelector(".ap-section-header");
+      const grid = section.querySelector(".ap-grid-inner");
+      const banner = section.querySelector(".ap-section-title")?.textContent?.trim() || "Other";
+      const key = `${activeCatalogPage}::${banner}`;
+      header.setAttribute("aria-expanded", String(shouldOpen));
+      grid.classList.toggle("is-collapsed", !shouldOpen);
+      if (shouldOpen) openBannerSet.add(key);
+      else openBannerSet.delete(key);
+    });
+    syncExpandAllToggle();
+  }
+
+  expandAllToggle?.addEventListener("click", () => {
+    const sections = getBannerSections();
+    if (!sections.length) return;
+    const collapseMode = expandAllToggle.classList.contains("is-on");
+    setAllBannersOpen(!collapseMode);
   });
 
   function setActiveCatalogPage(page) {

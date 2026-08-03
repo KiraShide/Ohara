@@ -3314,3 +3314,42 @@ body.is-ships-mode #progress-details-toggle { display: none; }
 }
 .ship-edit-quick-btn:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
 .ship-edit-unown { color: #d97777; }
+
+/* Expand / collapse all banners */
+#expand-all-toggle .ea-up { display: none; }
+#expand-all-toggle.is-on .ea-up { display: block; }
+#expand-all-toggle.is-on .ea-down { display: none; }
+#expand-all-toggle:disabled { opacity: 0.45; cursor: default; }
+
+/* Chargement d'images plus fluide (fade-in + skeleton) */
+img.img-fade {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.09) 45%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: img-skeleton 1.1s linear infinite;
+  border-radius: 6px;
+}
+
+img.img-fade.is-loaded {
+  opacity: 1;
+  background-image: none;
+  background-color: transparent;
+  animation: none;
+}
+
+@keyframes img-skeleton {
+  0% { background-position: 140% 0; }
+  100% { background-position: -40% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.img-fade { transition: none; animation: none; }
+}
