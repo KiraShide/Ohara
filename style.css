@@ -2930,22 +2930,9 @@ body.no-scroll { overflow: hidden; }
   box-shadow: none;
 }
 
-#artwork-lightbox .artwork-lightbox-thumb {
-  width: min(34vw, 180px);
-  height: min(34vw, 180px);
-  image-rendering: auto;
-  object-fit: contain;
-  opacity: .5;
-  filter: blur(1px) saturate(.85);
-}
-
 #artwork-lightbox .artwork-lightbox-full {
   position: absolute;
   opacity: 0;
-}
-
-#artwork-lightbox.has-full-artwork .artwork-lightbox-thumb {
-  display: none;
 }
 
 #artwork-lightbox.has-full-artwork .artwork-lightbox-full {

@@ -1101,7 +1101,6 @@
 
   let lightboxEl = null;
   let lightboxImg = null;
-  let lightboxThumbImg = null;
   let lightboxRequestToken = 0;
   const SPECIAL_ID_REPLACEMENTS = new Map([["201", "202"], ["213", "214"], ["264", "265"], ["319", "320"], ["323", "324"], ["326", "327"], ["354", "355"], ["387", "388"], ["461", "462"], ["521", "522"], ["523", "524"], ["525", "526"], ["559", "560"], ["568", "569"], ["577", "578"], ["629", "1550"], ["630", "631"], ["680", "681"], ["684", "685"], ["706", "707"], ["728", "729"], ["730", "731"], ["732", "733"], ["734", "735"], ["889", "890"], ["895", "896"], ["896", "1551"], ["932", "933"], ["1057", "1058"], ["1059", "1060"], ["1156", "1157"], ["1164", "1165"], ["1398", "1399"], ["1604", "1605"], ["1736", "1737"], ["1809", "1810"], ["1960", "1961"], ["1962", "1963"], ["2018", "2019"], ["2042", "2043"], ["2214", "2215"], ["2216", "2217"], ["2291", "2292"], ["2293", "2294"], ["2406", "2407"], ["2627", "2628"], ["2629", "2630"], ["2667", "2668"], ["2679", "2680"], ["2737", "2738"], ["2748", "2749"], ["2766", "2767"], ["2935", "3886"], ["2936", "3886"], ["2937", "2938"], ["2939", "2940"], ["2941", "2942"], ["2943", "2944"], ["2945", "2946"], ["2947", "2948"], ["2949", "2950"], ["2951", "2952"], ["3701", "3713"], ["4265", "4266"], ["4317", "4318"], ["4351", "4352"]]);
 
@@ -2081,23 +2080,19 @@
   }
 
   function ensureLightbox() {
-    if (lightboxEl && lightboxImg && lightboxThumbImg) return;
+    if (lightboxEl && lightboxImg) return;
     lightboxEl = document.createElement("div");
     lightboxEl.id = "artwork-lightbox";
     lightboxEl.classList.add("hidden");
-    lightboxThumbImg = document.createElement("img");
-    lightboxThumbImg.className = "artwork-lightbox-thumb";
-    lightboxThumbImg.alt = "";
-    lightboxThumbImg.hidden = true;
     lightboxImg = document.createElement("img");
     lightboxImg.className = "artwork-lightbox-full";
     lightboxImg.alt = "Artwork";
-    lightboxEl.append(lightboxThumbImg, lightboxImg);
+    lightboxEl.append(lightboxImg);
     document.body.appendChild(lightboxEl);
     lightboxEl.addEventListener("click", closeLightbox);
   }
 
-  function openLightbox(urlOrList, alt, thumbSrc) {
+  function openLightbox(urlOrList, alt) {
     if (!urlOrList) return;
     ensureLightbox();
     const requestToken = ++lightboxRequestToken;
@@ -2111,16 +2106,6 @@
     let index = 0;
     preloadImageWithFallback(sources, { priority: "high" });
 
-    const thumbSources = normalizeImageSources(thumbSrc);
-    if (thumbSources.length) {
-      lightboxThumbImg.hidden = false;
-      lightboxThumbImg.alt = finalAlt;
-      setImageWithFallback(lightboxThumbImg, thumbSources);
-    } else {
-      lightboxThumbImg.hidden = true;
-      lightboxThumbImg.removeAttribute("src");
-      lightboxThumbImg.alt = "";
-    }
     lightboxImg.alt = finalAlt;
     lightboxEl.classList.remove("has-full-artwork");
     lightboxEl.classList.add("is-loading");
@@ -2154,10 +2139,6 @@
       lightboxImg.onerror = null;
       lightboxImg.onload = null;
     }
-    if (lightboxThumbImg) {
-      lightboxThumbImg.hidden = true;
-      lightboxThumbImg.removeAttribute("src");
-    }
     lightboxEl.classList.add("hidden");
     lightboxEl.classList.remove("is-loading", "has-full-artwork");
   }
@@ -2185,8 +2166,7 @@
       item.dataset.previewOpened = "1";
       openLightbox(
         character.artworkSources || character.artwork,
-        character.name || "Artwork",
-        [character.iconSources || character.icon, character.iconFallback, CHARACTER_PLACEHOLDER_IMG]
+        character.name || "Artwork"
       );
     };
 
@@ -2423,6 +2403,20 @@
       }
     }
     return false;
+  }
+
+  function hasDirectIdSearchMatch(char, rawQuery) {
+    const idLikeQuery = String(rawQuery || "").trim().replace(/\s+/g, "").replace(/^#/, "");
+    if (!/^\d+(?:-\d+)?$/.test(idLikeQuery)) return false;
+
+    const id = String(char?.id || "");
+    const candidates = new Set([idLikeQuery]);
+    const replacement = SPECIAL_ID_REPLACEMENTS.get(getIdRoot(idLikeQuery));
+    if (replacement) candidates.add(replacement);
+
+    return Array.from(candidates).some((candidate) => (
+      id === candidate || (/^\d+$/.test(candidate) && id.startsWith(`${candidate}-`))
+    ));
   }
 
   function buildBannerCompletionMarkup(ownedCount, totalCount) {
@@ -2901,6 +2895,21 @@
       }
       return dedupeByFamily(poolForPage, safePage);
     };
+
+    // If an exact ID belongs to another catalog, switch there before rendering so the
+    // matching banner can be opened and brought into view.
+    const catalogPages = ["sugo", "rr", "f2p", "shop"];
+    const currentPageHasDirectIdMatch = catalogPages.includes(page)
+      && getCatalogPoolForPage(page).some((char) => hasDirectIdSearchMatch(char, query));
+    if (!currentPageHasDirectIdMatch) {
+      const matchingPage = catalogPages.find((pageKey) => (
+        getCatalogPoolForPage(pageKey).some((char) => hasDirectIdSearchMatch(char, query))
+      ));
+      if (matchingPage && matchingPage !== page) {
+        setActiveCatalogPage(matchingPage);
+        return;
+      }
+    }
     const getCategoryFilterLookup = () => {
       const lookup = new Map();
       selectedCategoryFilters.forEach((category) => {
@@ -2983,6 +2992,17 @@
       filtered = filtered.filter((c) => passesCharacterFilters(c) && passesCategoryFilter(c, categoryLookup));
     }
     filtered = filtered.filter((c) => !shouldHideLowRarityFromBanner(c, page));
+
+    // An exact ID lookup should reveal its result immediately, even when its banner was collapsed.
+    let autoOpenBannerKey = "";
+    if (page !== "archive") {
+      const directIdMatch = filtered.find((char) => hasDirectIdSearchMatch(char, query));
+      if (directIdMatch) {
+        const banner = String(directIdMatch.banner || "").trim() || "Other";
+        autoOpenBannerKey = `${page}::${banner}`;
+        openBannerSet.add(autoOpenBannerKey);
+      }
+    }
 
     const sortBy = getCurrentSortKey();
     filtered.sort((a, b) => {
@@ -3068,8 +3088,7 @@
           e.stopPropagation();
           openLightbox(
             char.artworkSources || char.artwork,
-            char.name || "Artwork",
-            [char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG]
+            char.name || "Artwork"
           );
         });
 
@@ -3141,6 +3160,7 @@
 
     const renderedCharacters = [];
     let renderedImageIndex = 0;
+    let autoOpenSection = null;
     ordered.forEach((banner) => {
       const section = document.createElement("div");
       section.className = "ap-section";
@@ -3155,6 +3175,7 @@
       header.type = "button";
       header.className = "ap-section-header";
       const key = `${page}::${banner}`;
+      if (key === autoOpenBannerKey) autoOpenSection = section;
       const totalInBanner = totalsByBanner.get(banner) || 0;
       const ownedCount = ownedByBanner.get(banner) || 0;
       const missingCount = Math.max(0, totalInBanner - ownedCount);
@@ -3278,8 +3299,7 @@
           if (shouldOpenArtworkOnClick) {
             openLightbox(
               char.artworkSources || char.artwork,
-              char.name || "Artwork",
-              [char.iconSources || char.icon, char.iconFallback, CHARACTER_PLACEHOLDER_IMG]
+              char.name || "Artwork"
             );
             return;
           }
@@ -3362,7 +3382,12 @@
     preloadCharacterIcons(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters, BACKGROUND_ICON_PRELOAD_LIMIT, "high");
     preloadCharacterArtworks(initiallyVisibleCharacters.length ? initiallyVisibleCharacters : renderedCharacters);
     syncExpandAllToggle();
-    requestAnimationFrame(applyDynamicMainPadding);
+    requestAnimationFrame(() => {
+      applyDynamicMainPadding();
+      if (autoOpenSection?.isConnected) {
+        autoOpenSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   }
 
   function positionCharacterTooltip(item) {
