@@ -53,11 +53,71 @@
   const resolvedImageSourceCache = new Map();
   const imagePreloadPromiseCache = new Map();
   const imagePreloadQueue = [];
-  const IMAGE_PRELOAD_CONCURRENCY = 8;
-  const RENDER_EAGER_IMAGE_LIMIT = 90;
-  const BACKGROUND_ICON_PRELOAD_LIMIT = 140;
-  const BACKGROUND_ARTWORK_PRELOAD_LIMIT = 10;
+  const IMAGE_PRELOAD_CONCURRENCY = 12;
+  const RENDER_EAGER_IMAGE_LIMIT = 28;
+  const BACKGROUND_ICON_PRELOAD_LIMIT = 220;
+  const BACKGROUND_ARTWORK_PRELOAD_LIMIT = 6;
   let imagePreloadActive = 0;
+
+  // Persisted map of "source chain" -> "source that actually worked".
+  // Avoids re-trying dead URLs (one failed request per image) on every visit.
+  const RESOLVED_IMG_CACHE_KEY = "ohara:img:resolved:v1";
+  const RESOLVED_IMG_CACHE_MAX = 4000;
+  let resolvedCacheSaveTimer = 0;
+
+  function hydrateResolvedImageCache() {
+    try {
+      const raw = localStorage.getItem(RESOLVED_IMG_CACHE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      Object.keys(parsed).forEach((key) => {
+        const value = parsed[key];
+        if (typeof value === "string" && value) resolvedImageSourceCache.set(key, value);
+      });
+    } catch (_) {
+      /* ignore corrupted cache */
+    }
+  }
+
+  function persistResolvedImageCache() {
+    try {
+      const entries = Array.from(resolvedImageSourceCache.entries());
+      const trimmed = entries.length > RESOLVED_IMG_CACHE_MAX
+        ? entries.slice(entries.length - RESOLVED_IMG_CACHE_MAX)
+        : entries;
+      localStorage.setItem(RESOLVED_IMG_CACHE_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+    } catch (_) {
+      /* quota exceeded or unavailable */
+    }
+  }
+
+  function scheduleResolvedImageCacheSave() {
+    if (resolvedCacheSaveTimer) return;
+    const run = () => {
+      resolvedCacheSaveTimer = 0;
+      persistResolvedImageCache();
+    };
+    resolvedCacheSaveTimer = window.setTimeout(() => {
+      if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 2000 });
+      else run();
+    }, 1500);
+  }
+
+  function rememberResolvedImageSource(cacheKey, src) {
+    if (!cacheKey || !src || src === PLACEHOLDER_IMG) return;
+    if (resolvedImageSourceCache.get(cacheKey) === src) return;
+    resolvedImageSourceCache.set(cacheKey, src);
+    scheduleResolvedImageCacheSave();
+  }
+
+  function runWhenIdle(fn, timeout = 800) {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(fn, { timeout });
+    else window.setTimeout(fn, 0);
+  }
+
+  hydrateResolvedImageCache();
+  window.addEventListener("pagehide", persistResolvedImageCache);
 
   // ===== Ships =====
   const SHIPS_DATA_URL = "https://raw.githubusercontent.com/blzn50/optc-ships/refs/heads/master/src/data/units.ts";
@@ -789,7 +849,7 @@
           preload.referrerPolicy = "no-referrer";
           preload.fetchPriority = options.priority || "auto";
           preload.onload = () => {
-            if (src && src !== PLACEHOLDER_IMG) resolvedImageSourceCache.set(cacheKey, src);
+            rememberResolvedImageSource(cacheKey, src);
             resolve(src);
           };
           preload.onerror = () => {
@@ -819,19 +879,28 @@
 
   function preloadCharacterIcons(chars, limit = BACKGROUND_ICON_PRELOAD_LIMIT, priority = "auto") {
     if (!Array.isArray(chars) || !chars.length) return;
-    chars.slice(0, limit).forEach((char) => {
-      preloadImageWithFallback(
-        [char?.iconSources || char?.icon, char?.iconFallback, CHARACTER_PLACEHOLDER_IMG],
-        { priority }
-      );
+    const batch = chars.slice(0, limit);
+    // Deferred to idle time so the visible (eager) icons keep the full bandwidth
+    // during the first paint, then the rest of the list is warmed in background.
+    runWhenIdle(() => {
+      batch.forEach((char) => {
+        preloadImageWithFallback(
+          [char?.iconSources || char?.icon, char?.iconFallback, CHARACTER_PLACEHOLDER_IMG],
+          { priority: priority === "high" ? "high" : "auto" }
+        );
+      });
     });
   }
 
   function preloadCharacterArtworks(chars, limit = BACKGROUND_ARTWORK_PRELOAD_LIMIT) {
     if (!Array.isArray(chars) || !chars.length) return;
-    chars.slice(0, limit).forEach((char) => {
-      preloadImageWithFallback(char?.artworkSources || char?.artwork, { priority: "low" });
-    });
+    const batch = chars.slice(0, limit);
+    // Artworks are heavy: only warm a few, and only once the browser is idle.
+    runWhenIdle(() => {
+      batch.forEach((char) => {
+        preloadImageWithFallback(char?.artworkSources || char?.artwork, { priority: "low" });
+      });
+    }, 2500);
   }
 
   function setImageWithFallback(img, ...sourcesInput) {
@@ -874,9 +943,7 @@
     img.onload = () => {
       if (img.dataset.loadToken !== token) return;
       const loadedSrc = img.getAttribute("src") || "";
-      if (loadedSrc && loadedSrc !== PLACEHOLDER_IMG) {
-        resolvedImageSourceCache.set(cacheKey, loadedSrc);
-      }
+      rememberResolvedImageSource(cacheKey, loadedSrc);
       img.removeAttribute("data-load-error");
       markLoaded();
     };
