@@ -2405,20 +2405,6 @@
     return false;
   }
 
-  function hasDirectIdSearchMatch(char, rawQuery) {
-    const idLikeQuery = String(rawQuery || "").trim().replace(/\s+/g, "").replace(/^#/, "");
-    if (!/^\d+(?:-\d+)?$/.test(idLikeQuery)) return false;
-
-    const id = String(char?.id || "");
-    const candidates = new Set([idLikeQuery]);
-    const replacement = SPECIAL_ID_REPLACEMENTS.get(getIdRoot(idLikeQuery));
-    if (replacement) candidates.add(replacement);
-
-    return Array.from(candidates).some((candidate) => (
-      id === candidate || (/^\d+$/.test(candidate) && id.startsWith(`${candidate}-`))
-    ));
-  }
-
   function buildBannerCompletionMarkup(ownedCount, totalCount) {
     const owned = Math.max(0, Math.round(Number(ownedCount) || 0));
     const total = Math.max(0, Math.round(Number(totalCount) || 0));
@@ -2896,14 +2882,14 @@
       return dedupeByFamily(poolForPage, safePage);
     };
 
-    // If an exact ID belongs to another catalog, switch there before rendering so the
-    // matching banner can be opened and brought into view.
+    // An ID can target any form in an evolution family. Switch to the catalog that
+    // contains that family before rendering so its banner can be revealed.
     const catalogPages = ["sugo", "rr", "f2p", "shop"];
-    const currentPageHasDirectIdMatch = catalogPages.includes(page)
-      && getCatalogPoolForPage(page).some((char) => hasDirectIdSearchMatch(char, query));
-    if (!currentPageHasDirectIdMatch) {
+    const currentPageHasEvolutionIdMatch = catalogPages.includes(page)
+      && getCatalogPoolForPage(page).some((char) => hasEvolutionIdMatch(char, query, qDigits));
+    if (!currentPageHasEvolutionIdMatch) {
       const matchingPage = catalogPages.find((pageKey) => (
-        getCatalogPoolForPage(pageKey).some((char) => hasDirectIdSearchMatch(char, query))
+        getCatalogPoolForPage(pageKey).some((char) => hasEvolutionIdMatch(char, query, qDigits))
       ));
       if (matchingPage && matchingPage !== page) {
         setActiveCatalogPage(matchingPage);
@@ -2993,12 +2979,12 @@
     }
     filtered = filtered.filter((c) => !shouldHideLowRarityFromBanner(c, page));
 
-    // An exact ID lookup should reveal its result immediately, even when its banner was collapsed.
+    // An ID lookup should reveal its evolution family immediately, even when its banner was collapsed.
     let autoOpenBannerKey = "";
     if (page !== "archive") {
-      const directIdMatch = filtered.find((char) => hasDirectIdSearchMatch(char, query));
-      if (directIdMatch) {
-        const banner = String(directIdMatch.banner || "").trim() || "Other";
+      const evolutionIdMatch = filtered.find((char) => hasEvolutionIdMatch(char, query, qDigits));
+      if (evolutionIdMatch) {
+        const banner = String(evolutionIdMatch.banner || "").trim() || "Other";
         autoOpenBannerKey = `${page}::${banner}`;
         openBannerSet.add(autoOpenBannerKey);
       }
