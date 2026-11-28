@@ -1065,6 +1065,12 @@
   const settingsExportBtn = document.getElementById("settings-export");
   const settingsImportBtn = document.getElementById("settings-import");
   const settingsResetBtn = document.getElementById("settings-reset");
+  const settingsDriveSyncBtn = document.getElementById("settings-drive-sync");
+  const settingsDriveStatus = document.getElementById("settings-drive-status");
+  const settingsDriveDialog = document.getElementById("settings-drive-dialog");
+  const settingsDriveCancel = document.getElementById("settings-drive-cancel");
+  const settingsDriveConnect = document.getElementById("settings-drive-connect");
+  const settingsDriveSetupError = document.getElementById("settings-drive-setup-error");
   const exportBtn = document.getElementById("export-btn");
   const importInput = document.getElementById("import-input");
   const settingsResetDialog = document.getElementById("settings-reset-dialog");
@@ -4034,6 +4040,175 @@
   });
 
   const BACKUP_FILE_PREFIX = "optc-sugo-manager-backup";
+  const DRIVE_CLIENT_ID_KEY = "optcSugoGoogleClientId";
+  // Set this to the Google OAuth Web client ID registered for this app's origin.
+  const DRIVE_OAUTH_CLIENT_ID = window.OPTCSUGO_GOOGLE_CLIENT_ID || "89935677462-fqqtb8c0ocdndogpbmhcfvc09ndlmecb.apps.googleusercontent.com";
+  const DRIVE_FOLDER_NAME = "OPTC - Sugo Manager";
+  const DRIVE_BACKUP_NAME = "optc-sugo-manager-backup.json";
+  let driveTokenClient = null;
+  let driveAccessToken = "";
+  let driveSyncTimer = 0;
+  let driveSyncInProgress = false;
+  let driveSyncPending = false;
+  function setDriveStatus(message, isError = false) {
+    if (!settingsDriveStatus) return;
+    settingsDriveStatus.textContent = message;
+    settingsDriveStatus.classList.toggle("is-error", isError);
+  }
+  function loadGoogleIdentityServices() {
+    if (window.google?.accounts?.oauth2) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-google-identity]');
+      if (existing) {
+        existing.addEventListener("load", resolve, { once: true });
+        existing.addEventListener("error", reject, { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.dataset.googleIdentity = "true";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+  async function driveRequest(url, options = {}) {
+    const response = await fetch(url, { ...options, headers: { Authorization: `Bearer ${driveAccessToken}`, ...(options.headers || {}) } });
+    if (!response.ok) throw new Error(`Drive request failed (${response.status})`);
+    return response;
+  }
+  async function findDriveItem(name, mimeType, parentId = "") {
+    const clauses = [`name='${name.replace(/'/g, "\\'")}'`, `mimeType='${mimeType}'`, "trashed=false"];
+    if (parentId) clauses.push(`'${parentId}' in parents`);
+    const response = await driveRequest(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(clauses.join(" and "))}&fields=files(id,name,mimeType)&spaces=drive`);
+    return (await response.json()).files?.[0] || null;
+  }
+  async function getOrCreateDriveFolder() {
+    const existing = await findDriveItem(DRIVE_FOLDER_NAME, "application/vnd.google-apps.folder");
+    if (existing) return existing.id;
+    const response = await driveRequest("https://www.googleapis.com/drive/v3/files?fields=id", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: "application/vnd.google-apps.folder" })
+    });
+    return (await response.json()).id;
+  }
+  async function uploadBackupToDrive() {
+    if (!driveAccessToken || driveSyncInProgress) {
+      if (driveSyncInProgress) driveSyncPending = true;
+      return;
+    }
+    driveSyncInProgress = true;
+    driveSyncPending = false;
+    setDriveStatus("Synchronizing backup…");
+    try {
+      const folderId = await getOrCreateDriveFolder();
+      const existing = await findDriveItem(DRIVE_BACKUP_NAME, "application/json", folderId);
+      const metadata = { name: DRIVE_BACKUP_NAME, mimeType: "application/json", ...(!existing ? { parents: [folderId] } : {}) };
+      const boundary = `optc_backup_${Date.now()}`;
+      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(buildBackupPayload(), null, 2)}\r\n--${boundary}--`;
+      const endpoint = existing
+        ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existing.id)}?uploadType=multipart`
+        : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+      await driveRequest(endpoint, {
+        method: existing ? "PATCH" : "POST",
+        headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+        body
+      });
+      setDriveStatus(`Connected · Last synced ${new Date().toLocaleTimeString()}`);
+    } catch (error) {
+      console.error("Google Drive sync failed", error);
+      if (error?.message?.includes("401")) driveAccessToken = "";
+      setDriveStatus("Sync failed. Click to reconnect and try again.", true);
+    } finally {
+      driveSyncInProgress = false;
+      if (driveSyncPending && driveAccessToken) uploadBackupToDrive();
+    }
+  }
+  settingsDriveSyncBtn?.addEventListener("click", () => {
+    if (settingsDriveSetupError) settingsDriveSetupError.hidden = true;
+    if (settingsDriveDialog) settingsDriveDialog.hidden = false;
+    settingsDriveConnect?.focus();
+  });
+  settingsDriveCancel?.addEventListener("click", () => {
+    if (settingsDriveDialog) settingsDriveDialog.hidden = true;
+  });
+  settingsDriveDialog?.addEventListener("click", (event) => {
+    if (event.target === settingsDriveDialog) settingsDriveDialog.hidden = true;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && settingsDriveDialog && !settingsDriveDialog.hidden) {
+      settingsDriveDialog.hidden = true;
+    }
+  });
+  settingsDriveConnect?.addEventListener("click", async () => {
+    const clientId = localStorage.getItem(DRIVE_CLIENT_ID_KEY) || DRIVE_OAUTH_CLIENT_ID;
+    if (!clientId) {
+      if (settingsDriveSetupError) settingsDriveSetupError.hidden = false;
+      return;
+    }
+    if (settingsDriveDialog) settingsDriveDialog.hidden = true;
+    settingsDriveSyncBtn.disabled = true;
+    setDriveStatus("Connecting to Google Drive…");
+    try {
+      await loadGoogleIdentityServices();
+      if (!window.google?.accounts?.oauth2) throw new Error("Google sign-in could not be loaded.");
+      driveTokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: "https://www.googleapis.com/auth/drive.file",
+        callback: (result) => {
+          settingsDriveSyncBtn.disabled = false;
+          if (result.error || !result.access_token) {
+            setDriveStatus("Google Drive connection failed.", true);
+            return;
+          }
+          driveAccessToken = result.access_token;
+          initializeDriveSync();
+        },
+        error_callback: () => {
+          settingsDriveSyncBtn.disabled = false;
+          setDriveStatus("Google Drive connection failed.", true);
+        }
+      });
+      driveTokenClient.requestAccessToken({ prompt: "consent" });
+    } catch (error) {
+      console.error("Google Drive connection failed", error);
+      settingsDriveSyncBtn.disabled = false;
+      setDriveStatus("Google sign-in could not be loaded. Check your connection and OAuth setup.", true);
+    }
+  });
+  async function initializeDriveSync() {
+    try {
+      setDriveStatus("Checking Google Drive…");
+      const folderId = await getOrCreateDriveFolder();
+      const existing = await findDriveItem(DRIVE_BACKUP_NAME, "application/json", folderId);
+      if (existing) {
+        const shouldRestore = window.confirm("A backup already exists in Google Drive. Load it on this device? Choose Cancel to keep this device’s data and upload it to Drive instead.");
+        if (shouldRestore) {
+          setDriveStatus("Loading backup from Google Drive…");
+          const response = await driveRequest(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?alt=media`);
+          applyImportedBackup(await response.json());
+          setDriveStatus("Backup loaded. Keeping this device in sync…");
+        }
+      }
+      uploadBackupToDrive();
+    } catch (error) {
+      console.error("Google Drive sync failed", error);
+      if (error?.message?.includes("401")) driveAccessToken = "";
+      setDriveStatus("Google Drive sync failed. Click to reconnect and try again.", true);
+    }
+  }
+  // Any application data change schedules a debounced Drive backup while the session is connected.
+  const driveWatchedKeys = new Set([STORAGE_KEY, UNIT_STATE_KEY, ISLAND_KEY, SHIPS_STATE_KEY, "baseTheme", "boxSort", "boxSortOrder"]);
+  const originalStorageSetItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function(key, value) {
+    originalStorageSetItem.call(this, key, value);
+    if (this === localStorage && driveWatchedKeys.has(String(key)) && driveAccessToken) {
+      window.clearTimeout(driveSyncTimer);
+      driveSyncTimer = window.setTimeout(uploadBackupToDrive, 10000);
+    }
+  };
   const CATALOG_PAGES = ["sugo", "rr", "f2p", "shop", "archive", "ships"];
 
   function cloneJsonSafe(value, fallback) {

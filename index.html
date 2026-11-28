@@ -13,6 +13,7 @@
   <link rel="icon" type="image/png" href="assets/ui/rainbow_box_icon.png"/>
   <link rel="preload" href="assets/fonts/DFG-RomanYuki-W9.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css"/>
+  <script src="https://accounts.google.com/gsi/client" async defer data-google-identity="true"></script>
 </head>
 <body>
 <div id="top-bar">
@@ -166,6 +167,10 @@
         <section class="fp-section">
           <h4>Backup</h4>
           <div class="fp-chips">
+            <button id="settings-drive-sync" class="fp-chip" type="button">
+              <span>Connect Google Drive</span>
+            </button>
+            <p id="settings-drive-status" class="settings-drive-status" role="status">Back up your collection to a dedicated Google Drive folder.</p>
             <button id="settings-export" class="fp-chip">
               <span>Export JSON</span>
             </button>
@@ -188,20 +193,27 @@
           </div>
         </section>
 
-        <!-- Statistics -->
-        <section class="fp-section">
-          <h4>Statistics</h4>
-          <div class="stats-info">
-            <p id="stats-characters">Total characters: 0</p>
-            <p id="stats-owned">Owned characters: 0</p>
-            <p id="stats-completion">Completion rate: 0%</p>
-          </div>
-        </section>
       </div>
 
       <div class="fp-footer">
         <div class="fp-spacer"></div>
         <button id="sp-close-btn" class="fp-btn fp-btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-drive-dialog" class="confirm-overlay drive-connect-overlay" hidden>
+    <div class="confirm-dialog drive-connect-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-drive-title" aria-describedby="settings-drive-description">
+      <div class="drive-connect-title"><span class="drive-beta-badge">BETA</span><h2 id="settings-drive-title">Synchronize your data with Google Drive</h2></div>
+      <div id="settings-drive-description" class="drive-connect-copy">
+        <p>This lets you back up and sync your collection progress across devices using Google Drive.</p>
+        <p>When enabled, this website will create an <strong>OPTC - Sugo Manager</strong> folder in your Drive to store your backup.</p>
+        <p>To use this feature, connect your Google account and allow this website to store its backup in your Drive.</p>
+      </div>
+      <p id="settings-drive-setup-error" class="drive-connect-setup-error" hidden>Google sign-in needs a Google OAuth Web client ID authorized for this website’s URL.</p>
+      <div class="confirm-actions drive-connect-actions">
+        <button id="settings-drive-cancel" class="confirm-btn drive-connect-cancel" type="button">Cancel</button>
+        <button id="settings-drive-connect" class="confirm-btn drive-connect-submit" type="button">Connect</button>
       </div>
     </div>
   </div>
