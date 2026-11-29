@@ -13,7 +13,6 @@
   <link rel="icon" type="image/png" href="assets/ui/rainbow_box_icon.png"/>
   <link rel="preload" href="assets/fonts/DFG-RomanYuki-W9.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css"/>
-  <script src="https://accounts.google.com/gsi/client" async defer data-google-identity="true"></script>
 </head>
 <body>
 <div id="top-bar">
@@ -167,10 +166,6 @@
         <section class="fp-section">
           <h4>Backup</h4>
           <div class="fp-chips">
-            <button id="settings-drive-sync" class="fp-chip" type="button">
-              <span>Connect Google Drive</span>
-            </button>
-            <p id="settings-drive-status" class="settings-drive-status" role="status">Back up your collection to a dedicated Google Drive folder.</p>
             <button id="settings-export" class="fp-chip">
               <span>Export JSON</span>
             </button>
@@ -187,8 +182,13 @@
         <section class="fp-section">
           <h4>Theme</h4>
           <div class="fp-chips">
-            <button id="theme-toggle" class="fp-chip">
-              <span id="theme-label">Dark mode</span>
+            <button id="theme-dark" class="fp-chip theme-choice" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg>
+              <span>Dark</span>
+            </button>
+            <button id="theme-light" class="fp-chip theme-choice" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+              <span>Light</span>
             </button>
           </div>
         </section>
@@ -198,22 +198,6 @@
       <div class="fp-footer">
         <div class="fp-spacer"></div>
         <button id="sp-close-btn" class="fp-btn fp-btn-primary">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="settings-drive-dialog" class="confirm-overlay drive-connect-overlay" hidden>
-    <div class="confirm-dialog drive-connect-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-drive-title" aria-describedby="settings-drive-description">
-      <div class="drive-connect-title"><span class="drive-beta-badge">BETA</span><h2 id="settings-drive-title">Synchronize your data with Google Drive</h2></div>
-      <div id="settings-drive-description" class="drive-connect-copy">
-        <p>This lets you back up and sync your collection progress across devices using Google Drive.</p>
-        <p>When enabled, this website will create an <strong>OPTC - Sugo Manager</strong> folder in your Drive to store your backup.</p>
-        <p>To use this feature, connect your Google account and allow this website to store its backup in your Drive.</p>
-      </div>
-      <p id="settings-drive-setup-error" class="drive-connect-setup-error" hidden>Google sign-in needs a Google OAuth Web client ID authorized for this website’s URL.</p>
-      <div class="confirm-actions drive-connect-actions">
-        <button id="settings-drive-cancel" class="confirm-btn drive-connect-cancel" type="button">Cancel</button>
-        <button id="settings-drive-connect" class="confirm-btn drive-connect-submit" type="button">Connect</button>
       </div>
     </div>
   </div>
@@ -412,15 +396,14 @@
 
       <div class="edit-content">
         <div class="edit-mode-banner" id="edit-mode-banner" role="status" aria-live="polite">
-          <span id="edit-mode-status">Mode Edit inactif</span>
+          <img id="edit-character-icon" class="edit-character-icon" alt="" hidden />
+          <span id="edit-mode-status">Edit character</span>
         </div>
         <div id="edit-level-block" class="edit-block">
           <div class="edit-value-row edit-level-row">
             <span class="edit-level-label">Level</span>
-            <label class="edit-field-toggle">
-              <input id="edit-enable-level" type="checkbox" />
-              <span>Apply</span>
-            </label>
+            <label class="edit-field-action-label" for="edit-level-action">Action</label>
+            <select id="edit-level-action" class="edit-field-action"><option value="keep">Keep</option><option value="set">Set</option><option value="clear">Clear</option></select>
             <div class="edit-level-steps" aria-label="Level quick set">
               <button type="button" class="edit-level-step is-max" data-level="99" title="Set level to 99">MAX</button>
               <button type="button" class="edit-level-step is-threshold" data-level="105" title="Set level to 105">105</button>
@@ -436,10 +419,8 @@
         <div id="edit-cc-block" class="edit-block">
           <div class="edit-value-row edit-cc-row">
             <span class="edit-cc-label">Cotton Candy</span>
-            <label class="edit-field-toggle">
-              <input id="edit-enable-cc" type="checkbox" />
-              <span>Apply</span>
-            </label>
+            <label class="edit-field-action-label" for="edit-cc-action">Action</label>
+            <select id="edit-cc-action" class="edit-field-action"><option value="keep">Keep</option><option value="set">Set</option><option value="clear">Clear</option></select>
             <div class="edit-cc-steps" aria-label="Cotton Candy increments">
               <button type="button" class="edit-cc-step" data-step="-1" title="Remove 1">-1</button>
               <button type="button" class="edit-cc-step" data-step="-10" title="Remove 10">-10</button>
@@ -456,10 +437,8 @@
           <div id="edit-lb-block" class="edit-dual-col edit-block">
             <div class="edit-value-row">
               <span>Limit Break</span>
-              <label class="edit-field-toggle">
-                <input id="edit-enable-lb" type="checkbox" />
-                <span>Apply</span>
-              </label>
+              <label class="edit-field-action-label" for="edit-lb-action">Action</label>
+              <select id="edit-lb-action" class="edit-field-action"><option value="keep">Keep</option><option value="set">Set</option><option value="clear">Clear</option></select>
             </div>
             <div id="edit-lb-options" class="edit-lb-options" role="radiogroup" aria-label="Limit Break choice">
               <button type="button" class="edit-lb-option" data-lb="1" aria-pressed="false" title="Limit Break option 1">
@@ -473,10 +452,8 @@
           <div id="edit-rb-block" class="edit-dual-col edit-block">
             <div class="edit-value-row">
               <span>Rainbow</span>
-              <label class="edit-field-toggle">
-                <input id="edit-enable-rb" type="checkbox" />
-                <span>Apply</span>
-              </label>
+              <label class="edit-field-action-label" for="edit-rb-action">Action</label>
+              <select id="edit-rb-action" class="edit-field-action"><option value="keep">Keep</option><option value="set">Set</option><option value="clear">Clear</option></select>
             </div>
             <div id="edit-rb-options" class="edit-rb-options" role="radiogroup" aria-label="Rainbow choice">
               <button type="button" class="edit-rb-option" data-rb="1" aria-pressed="false" title="Rainbow">
@@ -488,18 +465,21 @@
             </div>
           </div>
         </div>
-        <p id="edit-action-summary" class="edit-summary">Aucune modification sélectionnée.</p>
-        <p class="edit-help">Active le mode Edit puis clique un perso possédé pour appliquer.</p>
+        <p id="edit-action-summary" class="edit-summary">Choose a field action to get started.</p>
+        <p class="edit-help">Choose what to change, then apply it to the character or selected characters.</p>
       </div>
 
       <div class="fp-footer">
-        <button id="edit-clear" class="fp-btn fp-btn-ghost" type="button">Effacer</button>
-        <button id="edit-deactivate" class="fp-btn fp-btn-ghost" type="button">Désactiver</button>
+        <button id="edit-reset" class="fp-btn fp-btn-reset" type="button" hidden>Reset stats</button>
+        <button id="edit-remove" class="fp-btn fp-btn-danger" type="button" hidden>Remove from collection</button>
+        <button id="edit-cancel" class="fp-btn fp-btn-ghost" type="button">Cancel</button>
         <div class="fp-spacer"></div>
-        <button id="edit-apply" class="fp-btn fp-btn-primary" type="button">Activer mode Edit</button>
+        <button id="edit-apply" class="fp-btn fp-btn-primary" type="button" disabled>Save changes</button>
       </div>
     </div>
   </div>
+
+
 
   <!-- =========================
        Gather Island Window
@@ -583,6 +563,7 @@
               <path d="M20.71 7.04a1 1 0 000-1.41L18.37 3.29a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/>
             </svg>
           </button>
+          <button id="batch-edit-open" class="batch-edit-open" type="button" hidden>Edit selected</button>
           <button id="ships-toggle" class="filter-btn" title="Ships" aria-label="Ships" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 3v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>

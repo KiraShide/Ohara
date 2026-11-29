@@ -1033,7 +1033,10 @@
   const LOCKED_SHOP_BANNERS_FOR_SORTING = new Set(["PKA", "Rumble", "Ray Shop"]);
 
   const selectionToggleBtn = document.getElementById("selection-toggle");
+  const batchEditOpenBtn = document.getElementById("batch-edit-open");
   const editPanel = document.getElementById("edit-panel");
+  const editTitle = document.getElementById("edit-title");
+  const editCharacterIcon = document.getElementById("edit-character-icon");
   const editCloseBtn = document.getElementById("edit-close");
   const editLevelSlider = document.getElementById("edit-level-slider");
   const editLevelValue = document.getElementById("edit-level-value");
@@ -1044,18 +1047,21 @@
   const editLBOptions = Array.from(document.querySelectorAll(".edit-lb-option"));
   const editRBOptions = Array.from(document.querySelectorAll(".edit-rb-option"));
   const editApplyBtn = document.getElementById("edit-apply");
-  const editClearBtn = document.getElementById("edit-clear");
-  const editDeactivateBtn = document.getElementById("edit-deactivate");
+  const editResetBtn = document.getElementById("edit-reset");
+  const editRemoveBtn = document.getElementById("edit-remove");
+  const editCancelBtn = document.getElementById("edit-cancel");
   const editModeStatus = document.getElementById("edit-mode-status");
   const editActionSummary = document.getElementById("edit-action-summary");
   const editLevelBlock = document.getElementById("edit-level-block");
   const editCCBlock = document.getElementById("edit-cc-block");
   const editLBBlock = document.getElementById("edit-lb-block");
   const editRBBlock = document.getElementById("edit-rb-block");
-  const editEnableLevel = document.getElementById("edit-enable-level");
-  const editEnableCC = document.getElementById("edit-enable-cc");
-  const editEnableLB = document.getElementById("edit-enable-lb");
-  const editEnableRB = document.getElementById("edit-enable-rb");
+  const editActionSelects = {
+    level: document.getElementById("edit-level-action"),
+    cc: document.getElementById("edit-cc-action"),
+    lb: document.getElementById("edit-lb-action"),
+    rb: document.getElementById("edit-rb-action")
+  };
 
 
   const settingsToggle = document.getElementById("settings-toggle");
@@ -1065,12 +1071,6 @@
   const settingsExportBtn = document.getElementById("settings-export");
   const settingsImportBtn = document.getElementById("settings-import");
   const settingsResetBtn = document.getElementById("settings-reset");
-  const settingsDriveSyncBtn = document.getElementById("settings-drive-sync");
-  const settingsDriveStatus = document.getElementById("settings-drive-status");
-  const settingsDriveDialog = document.getElementById("settings-drive-dialog");
-  const settingsDriveCancel = document.getElementById("settings-drive-cancel");
-  const settingsDriveConnect = document.getElementById("settings-drive-connect");
-  const settingsDriveSetupError = document.getElementById("settings-drive-setup-error");
   const exportBtn = document.getElementById("export-btn");
   const importInput = document.getElementById("import-input");
   const settingsResetDialog = document.getElementById("settings-reset-dialog");
@@ -1080,8 +1080,8 @@
   const settingsResetShips = document.getElementById("settings-reset-ships");
   const settingsResetApply = document.getElementById("settings-reset-apply");
   const settingsResetCancel = document.getElementById("settings-reset-cancel");
-  const themeToggle = document.getElementById("theme-toggle");
-  const themeLabel = document.getElementById("theme-label");
+  const themeDarkBtn = document.getElementById("theme-dark");
+  const themeLightBtn = document.getElementById("theme-light");
 
 
   const sortToggle = document.getElementById("sort-toggle");
@@ -2153,6 +2153,7 @@
     if (!item || !character) return;
     const enableLongPress = options.enableLongPress !== false;
     const enableMiddleClick = options.enableMiddleClick !== false;
+    const onLongPress = typeof options.onLongPress === "function" ? options.onLongPress : null;
     const LONG_PRESS_MS = 550;
     const MOVE_TOLERANCE_PX = 10;
     let pressTimer = null;
@@ -2197,6 +2198,11 @@
       clearPressTimer();
       pressTimer = setTimeout(() => {
         pressTimer = null;
+        if (onLongPress) {
+          item.dataset.previewOpened = "1";
+          onLongPress();
+          return;
+        }
         openPreview();
       }, LONG_PRESS_MS);
     });
@@ -3055,6 +3061,8 @@
         item.type = "button";
         item.className = "ap-item";
         const uid = String(char?.__uid || char?.id || "");
+        if (isSelected(uid)) item.classList.add("is-owned");
+        if (isSelectionMode && batchEditTargetUids.has(uid)) item.classList.add("is-batch-selected");
         const comp = getComponentKeyForChar(char);
         const source = archiveSourceByUid.get(uid) || archiveSourceByComponent.get(comp) || { label: "Other", category: "archive" };
         item.title = `${char.name || "character"} (#${char.id || ""})`;
@@ -3078,6 +3086,8 @@
 
         item.addEventListener("click", (e) => {
           e.stopPropagation();
+          if (isSelectionMode) { toggleBatchTarget(uid); return; }
+          if (isSelected(uid)) { openEditPanel([uid], char.name || "character", char); return; }
           openLightbox(
             char.artworkSources || char.artwork,
             char.name || "Artwork"
@@ -3276,59 +3286,9 @@
           lbBadge.src = LIMIT_BREAK_BADGE_SRC[lbBadgeValue] || LIMIT_BREAK_BADGE_SRC[1];
           item.appendChild(lbBadge);
         }
-        const shouldOpenArtworkOnClick = isOwnedMode && !isSelectionMode;
-        const enablePreviewGestures = !shouldOpenArtworkOnClick && !isSelectionMode;
-        attachArtworkPreviewInteractions(item, char, {
-          enableLongPress: enablePreviewGestures,
-          enableMiddleClick: enablePreviewGestures
-        });
-        item.addEventListener("click", (e) => {
-          e.stopPropagation();
-          if (item.dataset.previewOpened === "1") {
-            item.dataset.previewOpened = "0";
-            return;
-          }
-          if (shouldOpenArtworkOnClick) {
-            openLightbox(
-              char.artworkSources || char.artwork,
-              char.name || "Artwork"
-            );
-            return;
-          }
-          if (!uid) return;
-          if (isSelectionMode) {
-            if (!isSelected(uid)) return;
-            if (!hasActiveEditAction()) return;
-            let changed = false;
-            if (editApplyLevel) {
-              if (editClearLevelOnApply) {
-                if (setLevelValue(uid, 0)) changed = true;
-              } else if (setLevelValue(uid, editLevelTargetValue)) {
-                changed = true;
-              }
-            }
-            if (editApplyCottonCandy && setCottonCandyValue(uid, editCottonCandyValue)) {
-              changed = true;
-            }
-            if (editApplyLimitBreak) {
-              if (editLimitBreakChoice > 0) {
-                if (setLimitBreakBadgeValue(uid, editLimitBreakChoice)) changed = true;
-              } else if (editClearLimitBreakOnApply) {
-                if (setLimitBreakBadgeValue(uid, 0)) changed = true;
-              }
-            }
-            if (editApplyRainbow) {
-              if (editRainbowChoice > 0) {
-                if (setRainbowFrameValue(uid, editRainbowChoice)) changed = true;
-              } else if (editClearRainbowOnApply) {
-                if (setRainbowFrameValue(uid, 0)) changed = true;
-              }
-            }
-            if (changed) {
-              renderCharacters(searchInput?.value || "");
-            }
-            return;
-          }
+        if (isSelectionMode && batchEditTargetUids.has(uid)) item.classList.add("is-batch-selected");
+        let ownershipClickTimer = null;
+        const toggleOwnershipFromCard = () => {
           toggleSelection(uid);
           if (isAllMode) {
             const nowOwned = isSelected(uid);
@@ -3343,9 +3303,34 @@
             requestAnimationFrame(applyDynamicMainPadding);
             return;
           }
-          renderCharacters(searchInput?.value || "");
+          syncCatalogItemState(item, uid);
+          item.classList.toggle("is-pending-unowned", !isSelected(uid));
+          updateGlobalProgress();
+          clearTimeout(ownershipClickTimer);
+          ownershipClickTimer = setTimeout(() => renderCharacters(searchInput?.value || ""), 120);
+        };
+        attachArtworkPreviewInteractions(item, char, {
+          enableLongPress: true,
+          enableMiddleClick: true,
+          onLongPress: () => {
+            if (isSelectionMode) return;
+            if (isSelected(uid)) openEditPanel([uid], char.name || "character", char);
+            else if (char.artwork) openLightbox(char.artworkSources || char.artwork, char.name || "Artwork");
+          }
         });
-
+        item.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (item.dataset.previewOpened === "1") {
+            item.dataset.previewOpened = "0";
+            return;
+          }
+          if (!uid) return;
+          if (isSelectionMode) {
+            toggleBatchTarget(uid);
+            return;
+          }
+          toggleOwnershipFromCard();
+        });
         grid.appendChild(item);
       });
 
@@ -3592,377 +3577,269 @@
     });
   }
 
-  // Selection mode toggle (Edit tools)
+  // Contextual character editor and temporary batch selection.
   let isSelectionMode = false;
+  const batchEditTargetUids = new Set();
+  let editTargetUids = [];
+  let editTargetName = '';
+  let editTargetCharacter = null;
   const EDIT_LEVEL_MIN = 99;
   const EDIT_LEVEL_MAX = 150;
-  let editLevelTargetValue = clampInt(
-    localStorage.getItem(EDIT_LEVEL_TOOL_KEY) ?? EDIT_LEVEL_MIN,
-    EDIT_LEVEL_MIN,
-    EDIT_LEVEL_MAX
-  );
+  let editLevelTargetValue = clampInt(localStorage.getItem(EDIT_LEVEL_TOOL_KEY) ?? EDIT_LEVEL_MIN, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
   let editCottonCandyValue = clampInt(localStorage.getItem(EDIT_CC_TOOL_KEY) ?? 0, 0, 600);
   let editLimitBreakChoice = clampInt(localStorage.getItem(EDIT_LB_TOOL_KEY) ?? 0, 0, 2);
-  let editClearLevelOnApply = false;
-  let editClearLimitBreakOnApply = false;
   let editRainbowChoice = clampInt(localStorage.getItem(EDIT_RAINBOW_TOOL_KEY) ?? 0, 0, 2);
+  let editClearLevelOnApply = false;
+  let editClearCottonCandyOnApply = false;
+  let editClearLimitBreakOnApply = false;
   let editClearRainbowOnApply = false;
-  let editApplyLevel = localStorage.getItem(EDIT_APPLY_LEVEL_KEY) === "1";
-  let editApplyCottonCandy = localStorage.getItem(EDIT_APPLY_CC_KEY) === "1";
-  let editApplyLimitBreak = localStorage.getItem(EDIT_APPLY_LB_KEY) === "1";
-  let editApplyRainbow = localStorage.getItem(EDIT_APPLY_RB_KEY) === "1";
+  let editApplyLevel = false;
+  let editApplyCottonCandy = false;
+  let editApplyLimitBreak = false;
+  let editApplyRainbow = false;
 
   function getEditActionParts() {
     const parts = [];
-    if (editApplyLevel) {
-      if (editClearLevelOnApply) parts.push("LV clear");
-      else parts.push(`LV ${editLevelTargetValue}/${EDIT_LEVEL_MAX}`);
-    }
-    if (editApplyCottonCandy) parts.push(`CC ${editCottonCandyValue}/600`);
-    if (editApplyLimitBreak) {
-      if (editLimitBreakChoice > 0) {
-        parts.push(editLimitBreakChoice === 2 ? "LB Super Max" : "LB Max");
-      } else if (editClearLimitBreakOnApply) {
-        parts.push("LB clear");
-      }
-    }
-    if (editApplyRainbow) {
-      if (editRainbowChoice > 0) {
-        parts.push(editRainbowChoice === 2 ? "Rainbow Super" : "Rainbow");
-      } else if (editClearRainbowOnApply) {
-        parts.push("Rainbow clear");
-      }
-    }
+    if (editApplyLevel) parts.push(editClearLevelOnApply ? 'Level: clear' : `Level: ${editLevelTargetValue}`);
+    if (editApplyCottonCandy) parts.push(editClearCottonCandyOnApply ? 'Cotton Candy: clear' : `Cotton Candy: ${editCottonCandyValue}`);
+    if (editApplyLimitBreak) parts.push(editClearLimitBreakOnApply ? 'Limit Break: clear' : (editLimitBreakChoice ? `Limit Break: ${editLimitBreakChoice === 2 ? 'Super Max' : 'Max'}` : 'Limit Break: choose'));
+    if (editApplyRainbow) parts.push(editClearRainbowOnApply ? 'Rainbow: clear' : (editRainbowChoice ? `Rainbow: ${editRainbowChoice === 2 ? 'Super' : 'On'}` : 'Rainbow: choose'));
     return parts;
   }
-
-  function hasActiveEditAction() {
-    return getEditActionParts().length > 0;
-  }
+  function hasActiveEditAction() { return getEditActionParts().some((part) => !part.endsWith(': choose')); }
   function syncSelectionToggleState() {
-    if (!selectionToggleBtn) return;
-    selectionToggleBtn.setAttribute("aria-pressed", String(isSelectionMode));
-    const parts = getEditActionParts();
-    const suffix = parts.length ? parts.join(" • ") : "No action";
-    selectionToggleBtn.title = isSelectionMode ? `Edit (${suffix})` : "Edit";
-    selectionToggleBtn.setAttribute("aria-label", isSelectionMode ? `Edit active (${suffix})` : "Edit characters");
-    if (editApplyBtn) editApplyBtn.disabled = !hasActiveEditAction();
+    if (selectionToggleBtn) {
+      selectionToggleBtn.setAttribute('aria-pressed', String(isSelectionMode));
+      selectionToggleBtn.title = isSelectionMode ? 'Cancel character selection' : 'Select characters to edit';
+      selectionToggleBtn.setAttribute('aria-label', selectionToggleBtn.title);
+      selectionToggleBtn.classList.toggle('is-active', isSelectionMode);
+    }
+    if (batchEditOpenBtn) {
+      const count = batchEditTargetUids.size;
+      batchEditOpenBtn.hidden = !isSelectionMode || count === 0;
+      batchEditOpenBtn.textContent = `Edit selected (${count})`;
+    }
+    if (editApplyBtn) editApplyBtn.disabled = !hasActiveEditAction() || !editTargetUids.length;
+    if (editResetBtn) {
+      editResetBtn.hidden = !editTargetUids.length;
+      editResetBtn.textContent = editTargetUids.length > 1 ? `Reset stats (${editTargetUids.length})` : "Reset stats";
+    }
+    if (editRemoveBtn) {
+      const canRemove = editTargetUids.length > 0 && editTargetUids.every(isSelected);
+      editRemoveBtn.hidden = !canRemove;
+      editRemoveBtn.textContent = editTargetUids.length > 1 ? `Remove ${editTargetUids.length} from collection` : "Remove from collection";
+    }
   }
   function syncEditModeStatus() {
     if (!editModeStatus) return;
-    editModeStatus.textContent = isSelectionMode ? "Mode Edit actif" : "Mode Edit inactif";
+    editModeStatus.textContent = editTargetUids.length > 1
+      ? `Editing ${editTargetUids.length} selected characters`
+      : (editTargetName || 'Character');
+    if (editCharacterIcon) {
+      editCharacterIcon.hidden = editTargetUids.length !== 1 || !editTargetCharacter;
+      if (!editCharacterIcon.hidden) {
+        editCharacterIcon.alt = editTargetName || 'Character';
+        setImageWithFallback(editCharacterIcon, editTargetCharacter.iconSources || editTargetCharacter.icon, editTargetCharacter.iconFallback, CHARACTER_PLACEHOLDER_IMG);
+      }
+    }
+    if (editTitle) editTitle.textContent = editTargetUids.length > 1
+      ? `Edit ${editTargetUids.length} characters`
+      : 'Edit character';
   }
   function syncEditActionSummary() {
     if (!editActionSummary) return;
     const parts = getEditActionParts();
-    if (!parts.length) {
-      editActionSummary.textContent = "Aucune modification sélectionnée.";
-      return;
-    }
-    editActionSummary.textContent = `Application: ${parts.join(" • ")}`;
+    editActionSummary.textContent = parts.length ? `Changes: ${parts.join(' • ')}` : 'Choose an action for at least one field.';
   }
   function syncEditFieldTogglesUI() {
-    if (editEnableLevel) editEnableLevel.checked = editApplyLevel;
-    if (editEnableCC) editEnableCC.checked = editApplyCottonCandy;
-    if (editEnableLB) editEnableLB.checked = editApplyLimitBreak;
-    if (editEnableRB) editEnableRB.checked = editApplyRainbow;
-
-    editLevelBlock?.classList.toggle("is-disabled", !editApplyLevel);
-    editCCBlock?.classList.toggle("is-disabled", !editApplyCottonCandy);
-    editLBBlock?.classList.toggle("is-disabled", !editApplyLimitBreak);
-    editRBBlock?.classList.toggle("is-disabled", !editApplyRainbow);
-
-    if (editLevelSlider) editLevelSlider.disabled = !editApplyLevel;
-    editLevelStepButtons.forEach((btn) => { btn.disabled = !editApplyLevel; });
-
-    if (editCCSlider) editCCSlider.disabled = !editApplyCottonCandy;
-    editCCStepButtons.forEach((btn) => {
-      if (!editApplyCottonCandy) {
-        btn.disabled = true;
-        return;
-      }
-      const step = Math.trunc(Number(btn.dataset.step ?? 0));
-      if (!Number.isFinite(step) || step === 0) {
-        btn.disabled = true;
-        return;
-      }
-      if (step > 0) btn.disabled = editCottonCandyValue >= 600;
-      else btn.disabled = editCottonCandyValue <= 0;
-    });
-
-    editLBOptions.forEach((btn) => { btn.disabled = !editApplyLimitBreak; });
-    editRBOptions.forEach((btn) => { btn.disabled = !editApplyRainbow; });
+    const modes = {
+      level: editClearLevelOnApply ? 'clear' : editApplyLevel ? 'set' : 'keep',
+      cc: editClearCottonCandyOnApply ? 'clear' : editApplyCottonCandy ? 'set' : 'keep',
+      lb: editClearLimitBreakOnApply ? 'clear' : editApplyLimitBreak ? 'set' : 'keep',
+      rb: editClearRainbowOnApply ? 'clear' : editApplyRainbow ? 'set' : 'keep'
+    };
+    Object.entries(editActionSelects).forEach(([key, select]) => { if (select) select.value = modes[key]; });
+    [[editLevelBlock, modes.level], [editCCBlock, modes.cc], [editLBBlock, modes.lb], [editRBBlock, modes.rb]].forEach(([block, mode]) => block?.classList.toggle('is-disabled', mode !== 'set'));
+    if (editLevelSlider) editLevelSlider.disabled = modes.level !== 'set';
+    editLevelStepButtons.forEach((btn) => { btn.disabled = modes.level !== 'set'; });
+    if (editCCSlider) editCCSlider.disabled = modes.cc !== 'set';
+    editCCStepButtons.forEach((btn) => { btn.disabled = modes.cc !== 'set'; });
+    editLBOptions.forEach((btn) => { btn.disabled = modes.lb !== 'set'; });
+    editRBOptions.forEach((btn) => { btn.disabled = modes.rb !== 'set'; });
   }
   function updateEditLevelSliderFill() {
     if (!editLevelSlider) return;
-    const v = Number(editLevelSlider.value);
-    const min = Number(editLevelSlider.min) || 0;
-    const max = Number(editLevelSlider.max) || 1;
-    const denom = Math.max(1, max - min);
-    const pct = Math.max(0, Math.min(100, ((v - min) / denom) * 100));
+    const v = Number(editLevelSlider.value), min = Number(editLevelSlider.min) || 0, max = Number(editLevelSlider.max) || 1;
+    const pct = Math.max(0, Math.min(100, ((v - min) / Math.max(1, max - min)) * 100));
     editLevelSlider.style.background = `linear-gradient(90deg, #D79A4C 0%, #8F5123 ${pct}%, #1b1b1b ${pct}%, #1b1b1b 100%)`;
   }
   function syncEditLevelUI(value = editLevelTargetValue) {
-    const next = clampInt(value, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
-    if (editLevelSlider) editLevelSlider.value = String(next);
-    if (editLevelValue) editLevelValue.textContent = `${next}/${EDIT_LEVEL_MAX}`;
+    editLevelTargetValue = clampInt(value, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
+    if (editLevelSlider) editLevelSlider.value = String(editLevelTargetValue);
+    if (editLevelValue) editLevelValue.textContent = `${editLevelTargetValue}/${EDIT_LEVEL_MAX}`;
     updateEditLevelSliderFill();
   }
   function updateEditCCSliderFill() {
     if (!editCCSlider) return;
-    const v = Number(editCCSlider.value);
-    const min = Number(editCCSlider.min) || 0;
-    const max = Number(editCCSlider.max) || 1;
-    const denom = Math.max(1, max - min);
-    const pct = Math.max(0, Math.min(100, ((v - min) / denom) * 100));
+    const v = Number(editCCSlider.value), max = Number(editCCSlider.max) || 1;
+    const pct = Math.max(0, Math.min(100, (v / max) * 100));
     editCCSlider.style.background = `linear-gradient(90deg, #D79A4C 0%, #8F5123 ${pct}%, #1b1b1b ${pct}%, #1b1b1b 100%)`;
   }
   function syncEditPanelValueUI(value = editCottonCandyValue) {
-    const next = clampInt(value, 0, 600);
-    if (editCCSlider) editCCSlider.value = String(next);
-    if (editCCValue) editCCValue.textContent = `${next}/600`;
-    editCCStepButtons.forEach((btn) => {
-      if (!editApplyCottonCandy) {
-        btn.disabled = true;
-        return;
-      }
-      const step = Math.trunc(Number(btn.dataset.step ?? 0));
-      if (!Number.isFinite(step) || step === 0) {
-        btn.disabled = true;
-        return;
-      }
-      if (step > 0) {
-        btn.disabled = next >= 600;
-      } else {
-        btn.disabled = next <= 0;
-      }
-    });
+    editCottonCandyValue = clampInt(value, 0, 600);
+    if (editCCSlider) editCCSlider.value = String(editCottonCandyValue);
+    if (editCCValue) editCCValue.textContent = `${editCottonCandyValue}/600`;
     updateEditCCSliderFill();
   }
   function syncEditLimitBreakUI() {
     editLBOptions.forEach((btn) => {
-      const val = clampInt(btn.dataset.lb ?? 0, 0, 2);
-      const isOn = val > 0 && val === editLimitBreakChoice;
-      btn.classList.toggle("is-on", isOn);
-      btn.setAttribute("aria-pressed", String(isOn));
+      const on = clampInt(btn.dataset.lb ?? 0, 0, 2) === editLimitBreakChoice && editLimitBreakChoice > 0;
+      btn.classList.toggle('is-on', on); btn.setAttribute('aria-pressed', String(on));
     });
   }
   function syncEditRainbowUI() {
     editRBOptions.forEach((btn) => {
-      const val = clampInt(btn.dataset.rb ?? 0, 0, 2);
-      const isOn = val > 0 && val === editRainbowChoice;
-      btn.classList.toggle("is-on", isOn);
-      btn.setAttribute("aria-pressed", String(isOn));
+      const on = clampInt(btn.dataset.rb ?? 0, 0, 2) === editRainbowChoice && editRainbowChoice > 0;
+      btn.classList.toggle('is-on', on); btn.setAttribute('aria-pressed', String(on));
     });
   }
-  function setEditLevelTargetValue(value, options = {}) {
-    editLevelTargetValue = clampInt(value, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
-    editClearLevelOnApply = options.clearOnApply === true;
-    localStorage.setItem(EDIT_LEVEL_TOOL_KEY, String(editLevelTargetValue));
-    syncEditLevelUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditCottonCandyValue(value) {
-    editCottonCandyValue = clampInt(value, 0, 600);
-    localStorage.setItem(EDIT_CC_TOOL_KEY, String(editCottonCandyValue));
-    syncEditPanelValueUI();
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditLimitBreakChoice(value, options = {}) {
-    const next = clampInt(value, 0, 2);
-    const shouldClearOnApply = options.clearOnApply === true;
-    editLimitBreakChoice = next;
-    localStorage.setItem(EDIT_LB_TOOL_KEY, String(editLimitBreakChoice));
-    editClearLimitBreakOnApply = next === 0 ? shouldClearOnApply : false;
-    syncEditLimitBreakUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditRainbowChoice(value, options = {}) {
-    const next = clampInt(value, 0, 2);
-    const shouldClearOnApply = options.clearOnApply === true;
-    editRainbowChoice = next;
-    localStorage.setItem(EDIT_RAINBOW_TOOL_KEY, String(editRainbowChoice));
-    editClearRainbowOnApply = next === 0 ? shouldClearOnApply : false;
-    syncEditRainbowUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditApplyLevel(enabled) {
-    editApplyLevel = !!enabled;
-    localStorage.setItem(EDIT_APPLY_LEVEL_KEY, editApplyLevel ? "1" : "0");
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditApplyCottonCandy(enabled) {
-    editApplyCottonCandy = !!enabled;
-    localStorage.setItem(EDIT_APPLY_CC_KEY, editApplyCottonCandy ? "1" : "0");
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditApplyLimitBreak(enabled) {
-    editApplyLimitBreak = !!enabled;
-    localStorage.setItem(EDIT_APPLY_LB_KEY, editApplyLimitBreak ? "1" : "0");
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  }
-  function setEditApplyRainbow(enabled) {
-    editApplyRainbow = !!enabled;
-    localStorage.setItem(EDIT_APPLY_RB_KEY, editApplyRainbow ? "1" : "0");
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncSelectionToggleState();
+  function setEditLevelTargetValue(value, options = {}) { editLevelTargetValue = clampInt(value, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX); editClearLevelOnApply = options.clearOnApply === true; localStorage.setItem(EDIT_LEVEL_TOOL_KEY, String(editLevelTargetValue)); syncEditLevelUI(); }
+  function setEditCottonCandyValue(value) { editCottonCandyValue = clampInt(value, 0, 600); localStorage.setItem(EDIT_CC_TOOL_KEY, String(editCottonCandyValue)); syncEditPanelValueUI(); }
+  function setEditLimitBreakChoice(value, options = {}) { editLimitBreakChoice = clampInt(value, 0, 2); editClearLimitBreakOnApply = editLimitBreakChoice === 0 && options.clearOnApply === true; localStorage.setItem(EDIT_LB_TOOL_KEY, String(editLimitBreakChoice)); syncEditLimitBreakUI(); }
+  function setEditRainbowChoice(value, options = {}) { editRainbowChoice = clampInt(value, 0, 2); editClearRainbowOnApply = editRainbowChoice === 0 && options.clearOnApply === true; localStorage.setItem(EDIT_RAINBOW_TOOL_KEY, String(editRainbowChoice)); syncEditRainbowUI(); }
+  function setEditApplyLevel(value) { editApplyLevel = !!value; localStorage.setItem(EDIT_APPLY_LEVEL_KEY, editApplyLevel ? '1' : '0'); }
+  function setEditApplyCottonCandy(value) { editApplyCottonCandy = !!value; localStorage.setItem(EDIT_APPLY_CC_KEY, editApplyCottonCandy ? '1' : '0'); }
+  function setEditApplyLimitBreak(value) { editApplyLimitBreak = !!value; localStorage.setItem(EDIT_APPLY_LB_KEY, editApplyLimitBreak ? '1' : '0'); }
+  function setEditApplyRainbow(value) { editApplyRainbow = !!value; localStorage.setItem(EDIT_APPLY_RB_KEY, editApplyRainbow ? '1' : '0'); }
+  function setEditFieldMode(key, mode) {
+    const clear = mode === 'clear', set = mode === 'set';
+    if (key === 'level') { editApplyLevel = mode !== 'keep'; editClearLevelOnApply = clear; }
+    if (key === 'cc') { editApplyCottonCandy = mode !== 'keep'; editClearCottonCandyOnApply = clear; }
+    if (key === 'lb') { editApplyLimitBreak = mode !== 'keep'; editClearLimitBreakOnApply = clear; if (clear) editLimitBreakChoice = 0; }
+    if (key === 'rb') { editApplyRainbow = mode !== 'keep'; editClearRainbowOnApply = clear; if (clear) editRainbowChoice = 0; }
+    syncEditLimitBreakUI(); syncEditRainbowUI(); syncEditFieldTogglesUI(); syncEditActionSummary(); syncSelectionToggleState();
   }
   function setSelectionMode(active) {
     const next = !!active;
-    if (next === isSelectionMode) return;
+    if (isSelectionMode === next) return;
     isSelectionMode = next;
-    body.classList.toggle("is-selection-mode", isSelectionMode);
+    if (!next) batchEditTargetUids.clear();
+    body.classList.toggle('is-selection-mode', next);
     syncSelectionToggleState();
-    syncEditModeStatus();
-    if (charactersLoaded) renderCharacters(searchInput?.value || "");
+    if (charactersLoaded) renderCharacters(searchInput?.value || '');
   }
-  function openEditPanel() {
+  function openEditPanel(targetUids, name = '', character = null) {
     if (!editPanel) return;
-    syncEditLevelUI();
-    syncEditPanelValueUI();
-    syncEditLimitBreakUI();
-    syncEditRainbowUI();
-    syncEditFieldTogglesUI();
-    syncEditActionSummary();
-    syncEditModeStatus();
+    editTargetUids = [...new Set((targetUids || []).map(String).filter(Boolean))];
+    editTargetName = name;
+    editTargetCharacter = character;
+    editApplyLevel = editApplyCottonCandy = editApplyLimitBreak = editApplyRainbow = false;
+    editClearLevelOnApply = editClearCottonCandyOnApply = editClearLimitBreakOnApply = editClearRainbowOnApply = false;
+    editLevelTargetValue = EDIT_LEVEL_MIN; editCottonCandyValue = 0; editLimitBreakChoice = 0; editRainbowChoice = 0;
+    if (editTargetUids.length === 1) {
+      const uid = editTargetUids[0];
+      editLevelTargetValue = clampInt(getLevelValue(uid) || EDIT_LEVEL_MIN, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
+      editCottonCandyValue = getCottonCandyValue(uid);
+      editLimitBreakChoice = getLimitBreakBadgeValue(uid);
+      editRainbowChoice = getRainbowFrameValue(uid);
+    }
+    syncEditLevelUI(); syncEditPanelValueUI(); syncEditLimitBreakUI(); syncEditRainbowUI();
+    syncEditFieldTogglesUI(); syncEditActionSummary(); syncEditModeStatus(); syncSelectionToggleState();
     editPanel.hidden = false;
   }
   function closeEditPanel(options = {}) {
-    if (!editPanel) return;
-    const shouldDeactivate = options.deactivateMode === true;
-    editPanel.hidden = true;
-    if (shouldDeactivate) deactivateSelectionMode();
+    if (editPanel) editPanel.hidden = true;
+    if (options.deactivateMode === true) deactivateSelectionMode();
+    editTargetUids = []; editTargetName = ''; editTargetCharacter = null;
+  }
+  function deactivateSelectionMode() { if (isSelectionMode) setSelectionMode(false); }
+  function toggleBatchTarget(uid) {
+    if (!isSelected(uid)) return;
+    const key = String(uid);
+    if (batchEditTargetUids.has(key)) batchEditTargetUids.delete(key); else batchEditTargetUids.add(key);
+    syncSelectionToggleState();
+    renderCharacters(searchInput?.value || '');
+  }
+  function showEditUndo(snapshot, count, onUndo = null, messageText = "") {
+    let toast = document.getElementById('edit-undo-toast');
+    if (!toast) { toast = document.createElement('div'); toast.id = 'edit-undo-toast'; toast.className = 'edit-undo-toast'; document.body.appendChild(toast); }
+    toast.replaceChildren();
+    const message = document.createElement('span'); message.textContent = messageText || `Updated ${count} character${count === 1 ? '' : 's'}.`;
+    const undo = document.createElement('button'); undo.type = 'button'; undo.textContent = 'Undo';
+    toast.append(message, undo); toast.classList.add('is-visible');
+    clearTimeout(showEditUndo.timer);
+    undo.addEventListener('click', () => {
+      Object.entries(snapshot).forEach(([uid, value]) => { if (value == null) delete unitStateMap[uid]; else unitStateMap[uid] = cloneJsonSafe(value, {}); });
+      if (Object.keys(snapshot).length) persistUnitStateMap();
+      onUndo?.();
+      toast.classList.remove('is-visible'); renderCharacters(searchInput?.value || '');
+    });
+    showEditUndo.timer = setTimeout(() => toast.classList.remove('is-visible'), 8000);
   }
   setSelectionMode(false);
-  syncSelectionToggleState();
-  syncEditLevelUI();
-  syncEditPanelValueUI();
-  syncEditLimitBreakUI();
-  syncEditRainbowUI();
-  syncEditFieldTogglesUI();
-  syncEditActionSummary();
-  syncEditModeStatus();
-  selectionToggleBtn?.addEventListener("click", () => {
-    closeFiltersPanel();
-    closeProgressPanel();
-    openEditPanel();
+  syncEditLevelUI(); syncEditPanelValueUI(); syncEditLimitBreakUI(); syncEditRainbowUI(); syncEditFieldTogglesUI(); syncEditActionSummary(); syncSelectionToggleState();
+  selectionToggleBtn?.addEventListener('click', () => {
+    closeEditPanel(); closeFiltersPanel(); closeProgressPanel(); setSelectionMode(!isSelectionMode);
   });
-  editLevelSlider?.addEventListener("input", () => {
-    if (editClearLevelOnApply) editClearLevelOnApply = false;
-    syncEditLevelUI(editLevelSlider.value);
-    syncEditActionSummary();
-    syncSelectionToggleState();
+  batchEditOpenBtn?.addEventListener('click', () => {
+    if (batchEditTargetUids.size) openEditPanel([...batchEditTargetUids]);
   });
-  editLevelStepButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (editClearLevelOnApply) editClearLevelOnApply = false;
-      const next = clampInt(btn.dataset.level ?? EDIT_LEVEL_MIN, EDIT_LEVEL_MIN, EDIT_LEVEL_MAX);
-      syncEditLevelUI(next);
-      syncEditActionSummary();
-      syncSelectionToggleState();
+  Object.entries(editActionSelects).forEach(([key, select]) => select?.addEventListener('change', () => setEditFieldMode(key, select.value)));
+  editLevelSlider?.addEventListener('input', () => { syncEditLevelUI(editLevelSlider.value); syncEditActionSummary(); });
+  editLevelStepButtons.forEach((btn) => btn.addEventListener('click', () => { syncEditLevelUI(btn.dataset.level ?? EDIT_LEVEL_MIN); syncEditActionSummary(); }));
+  editCCSlider?.addEventListener('input', () => { syncEditPanelValueUI(editCCSlider.value); syncEditActionSummary(); });
+  editCCStepButtons.forEach((btn) => btn.addEventListener('click', () => { const step = Math.trunc(Number(btn.dataset.step ?? 0)); syncEditPanelValueUI(editCottonCandyValue + step); syncEditActionSummary(); }));
+  editLBOptions.forEach((btn) => btn.addEventListener('click', () => { editLimitBreakChoice = clampInt(btn.dataset.lb ?? 0, 0, 2); syncEditLimitBreakUI(); syncEditActionSummary(); syncSelectionToggleState(); }));
+  editRBOptions.forEach((btn) => btn.addEventListener('click', () => { editRainbowChoice = clampInt(btn.dataset.rb ?? 0, 0, 2); syncEditRainbowUI(); syncEditActionSummary(); syncSelectionToggleState(); }));
+  editApplyBtn?.addEventListener('click', () => {
+    if (!editTargetUids.length || !hasActiveEditAction()) return;
+    setEditLevelTargetValue(editLevelSlider?.value ?? editLevelTargetValue);
+    setEditCottonCandyValue(editCCSlider?.value ?? editCottonCandyValue);
+    const snapshot = {};
+    editTargetUids.forEach((uid) => { snapshot[uid] = Object.prototype.hasOwnProperty.call(unitStateMap, uid) ? cloneJsonSafe(unitStateMap[uid], null) : null; });
+    editTargetUids.forEach((uid) => {
+      if (editApplyLevel) setLevelValue(uid, editClearLevelOnApply ? 0 : editLevelTargetValue);
+      if (editApplyCottonCandy) setCottonCandyValue(uid, editClearCottonCandyOnApply ? 0 : editCottonCandyValue);
+      if (editApplyLimitBreak) setLimitBreakBadgeValue(uid, editClearLimitBreakOnApply ? 0 : editLimitBreakChoice);
+      if (editApplyRainbow) setRainbowFrameValue(uid, editClearRainbowOnApply ? 0 : editRainbowChoice);
     });
-  });
-  editCCSlider?.addEventListener("input", () => {
-    syncEditPanelValueUI(editCCSlider.value);
-    syncEditActionSummary();
-    syncSelectionToggleState();
-  });
-  editCCStepButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const step = Math.trunc(Number(btn.dataset.step ?? 0));
-      if (!Number.isFinite(step) || step === 0) return;
-      const baseValue = editCCSlider ? editCCSlider.value : editCottonCandyValue;
-      syncEditPanelValueUI(clampInt(baseValue, 0, 600) + step);
-      syncEditActionSummary();
-      syncSelectionToggleState();
-    });
-  });
-  editEnableLevel?.addEventListener("change", () => setEditApplyLevel(editEnableLevel.checked));
-  editEnableCC?.addEventListener("change", () => setEditApplyCottonCandy(editEnableCC.checked));
-  editEnableLB?.addEventListener("change", () => setEditApplyLimitBreak(editEnableLB.checked));
-  editEnableRB?.addEventListener("change", () => setEditApplyRainbow(editEnableRB.checked));
-  editLBOptions.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const value = clampInt(btn.dataset.lb ?? 0, 0, 2);
-      if (!value) return;
-      if (editLimitBreakChoice === value) {
-        setEditLimitBreakChoice(0);
-      } else {
-        setEditLimitBreakChoice(value);
-      }
-    });
-  });
-  editRBOptions.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const value = clampInt(btn.dataset.rb ?? 0, 0, 2);
-      if (!value) return;
-      if (editRainbowChoice === value) {
-        setEditRainbowChoice(0);
-      } else {
-        setEditRainbowChoice(value);
-      }
-    });
-  });
-  editApplyBtn?.addEventListener("click", () => {
-    setEditLevelTargetValue(
-      editLevelSlider?.value ?? EDIT_LEVEL_MIN,
-      { clearOnApply: editClearLevelOnApply }
-    );
-    setEditCottonCandyValue(editCCSlider?.value ?? 0);
-    setEditLimitBreakChoice(
-      editLimitBreakChoice,
-      { clearOnApply: editClearLimitBreakOnApply }
-    );
-    setEditRainbowChoice(
-      editRainbowChoice,
-      { clearOnApply: editClearRainbowOnApply }
-    );
-    if (!hasActiveEditAction()) {
-      window.alert("Aucune modification sélectionnée. Active au moins un bloc Apply.");
-      return;
-    }
-    setSelectionMode(true);
-    closeEditPanel();
-  });
-  editDeactivateBtn?.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    deactivateSelectionMode();
-    closeEditPanel();
-  });
-  editClearBtn?.addEventListener("click", () => {
-    setEditLevelTargetValue(EDIT_LEVEL_MIN, { clearOnApply: true });
-    setEditCottonCandyValue(0);
-    setEditLimitBreakChoice(0, { clearOnApply: true });
-    setEditRainbowChoice(0, { clearOnApply: true });
-    setEditApplyLevel(true);
-    setEditApplyCottonCandy(true);
-    setEditApplyLimitBreak(true);
-    setEditApplyRainbow(true);
-  });
-  editCloseBtn?.addEventListener("click", () => {
+    const changed = Object.entries(snapshot).some(([uid, before]) => JSON.stringify(before) !== JSON.stringify(unitStateMap[uid] ?? null));
+    const count = editTargetUids.length;
     closeEditPanel({ deactivateMode: true });
+    renderCharacters(searchInput?.value || '');
+    if (changed) showEditUndo(snapshot, count);
   });
-  editPanel?.addEventListener("click", (e) => {
-    if (!e.target.closest(".fp-dialog")) closeEditPanel({ deactivateMode: true });
+  editResetBtn?.addEventListener("click", () => {
+    if (!editTargetUids.length) return;
+    const targets = [...editTargetUids];
+    const snapshot = {};
+    targets.forEach((uid) => {
+      snapshot[uid] = Object.prototype.hasOwnProperty.call(unitStateMap, uid) ? cloneJsonSafe(unitStateMap[uid], null) : null;
+    });
+    targets.forEach((uid) => {
+      const entry = unitStateMap[uid];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
+      ["level", "cottonCandy", "ccHp", "ccAtk", "ccRcv", "limitBreakBadge", "rainbowFrame"].forEach((key) => delete entry[key]);
+      if (!Object.keys(entry).length) delete unitStateMap[uid];
+    });
+    const changed = Object.entries(snapshot).some(([uid, before]) => JSON.stringify(before) !== JSON.stringify(unitStateMap[uid] ?? null));
+    const count = targets.length;
+    if (changed) persistUnitStateMap();
+    closeEditPanel({ deactivateMode: true });
+    renderCharacters(searchInput?.value || "");
+    if (changed) showEditUndo(snapshot, count, null, `Reset stats for ${count} character${count === 1 ? "" : "s"}.`);
   });
-
-  function deactivateSelectionMode() {
-    if (isSelectionMode) setSelectionMode(false);
-  }
-
+  editRemoveBtn?.addEventListener("click", () => {
+    const removedUids = editTargetUids.filter(isSelected);
+    if (!removedUids.length) return;
+    removedUids.forEach(removeSelection);
+    closeEditPanel({ deactivateMode: true });
+    renderCharacters(searchInput?.value || "");
+    showEditUndo({}, removedUids.length, () => removedUids.forEach(addSelection), `Removed ${removedUids.length} character${removedUids.length === 1 ? "" : "s"} from your collection.`);
+  });
+  editCancelBtn?.addEventListener('click', () => closeEditPanel({ deactivateMode: true }));
+  editCloseBtn?.addEventListener('click', () => closeEditPanel({ deactivateMode: true }));
+  editPanel?.addEventListener('click', (e) => { if (!e.target.closest('.fp-dialog')) closeEditPanel({ deactivateMode: true }); });
   // Panels helpers
   const openPanel = (panel, toggleBtn) => {
     if (!panel) return;
@@ -4027,188 +3904,22 @@
   });
 
   // Theme toggle
-  let currentTheme = localStorage.getItem("baseTheme") || "dark";
+  let currentTheme = localStorage.getItem("baseTheme") === "light" ? "light" : "dark";
   const applyTheme = (theme) => {
+    theme = theme === "light" ? "light" : "dark";
     body.classList.toggle("light-mode", theme === "light");
     currentTheme = theme;
     localStorage.setItem("baseTheme", theme);
-    if (themeLabel) themeLabel.textContent = theme === "dark" ? "Dark mode" : "Light mode";
+    themeDarkBtn?.classList.toggle("is-on", theme === "dark");
+    themeDarkBtn?.setAttribute("aria-pressed", String(theme === "dark"));
+    themeLightBtn?.classList.toggle("is-on", theme === "light");
+    themeLightBtn?.setAttribute("aria-pressed", String(theme === "light"));
   };
   applyTheme(currentTheme);
-  themeToggle?.addEventListener("click", () => {
-    applyTheme(currentTheme === "dark" ? "light" : "dark");
-  });
+  themeDarkBtn?.addEventListener("click", () => applyTheme("dark"));
+  themeLightBtn?.addEventListener("click", () => applyTheme("light"));
 
-  const BACKUP_FILE_PREFIX = "optc-sugo-manager-backup";
-  const DRIVE_CLIENT_ID_KEY = "optcSugoGoogleClientId";
-  // Set this to the Google OAuth Web client ID registered for this app's origin.
-  const DRIVE_OAUTH_CLIENT_ID = window.OPTCSUGO_GOOGLE_CLIENT_ID || "89935677462-fqqtb8c0ocdndogpbmhcfvc09ndlmecb.apps.googleusercontent.com";
-  const DRIVE_FOLDER_NAME = "OPTC - Sugo Manager";
-  const DRIVE_BACKUP_NAME = "optc-sugo-manager-backup.json";
-  let driveTokenClient = null;
-  let driveAccessToken = "";
-  let driveSyncTimer = 0;
-  let driveSyncInProgress = false;
-  let driveSyncPending = false;
-  function setDriveStatus(message, isError = false) {
-    if (!settingsDriveStatus) return;
-    settingsDriveStatus.textContent = message;
-    settingsDriveStatus.classList.toggle("is-error", isError);
-  }
-  function loadGoogleIdentityServices() {
-    if (window.google?.accounts?.oauth2) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const existing = document.querySelector('script[data-google-identity]');
-      if (existing) {
-        existing.addEventListener("load", resolve, { once: true });
-        existing.addEventListener("error", reject, { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://accounts.google.com/gsi/client";
-      script.async = true;
-      script.dataset.googleIdentity = "true";
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.appendChild(script);
-    });
-  }
-  async function driveRequest(url, options = {}) {
-    const response = await fetch(url, { ...options, headers: { Authorization: `Bearer ${driveAccessToken}`, ...(options.headers || {}) } });
-    if (!response.ok) throw new Error(`Drive request failed (${response.status})`);
-    return response;
-  }
-  async function findDriveItem(name, mimeType, parentId = "") {
-    const clauses = [`name='${name.replace(/'/g, "\\'")}'`, `mimeType='${mimeType}'`, "trashed=false"];
-    if (parentId) clauses.push(`'${parentId}' in parents`);
-    const response = await driveRequest(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(clauses.join(" and "))}&fields=files(id,name,mimeType)&spaces=drive`);
-    return (await response.json()).files?.[0] || null;
-  }
-  async function getOrCreateDriveFolder() {
-    const existing = await findDriveItem(DRIVE_FOLDER_NAME, "application/vnd.google-apps.folder");
-    if (existing) return existing.id;
-    const response = await driveRequest("https://www.googleapis.com/drive/v3/files?fields=id", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: "application/vnd.google-apps.folder" })
-    });
-    return (await response.json()).id;
-  }
-  async function uploadBackupToDrive() {
-    if (!driveAccessToken || driveSyncInProgress) {
-      if (driveSyncInProgress) driveSyncPending = true;
-      return;
-    }
-    driveSyncInProgress = true;
-    driveSyncPending = false;
-    setDriveStatus("Synchronizing backup…");
-    try {
-      const folderId = await getOrCreateDriveFolder();
-      const existing = await findDriveItem(DRIVE_BACKUP_NAME, "application/json", folderId);
-      const metadata = { name: DRIVE_BACKUP_NAME, mimeType: "application/json", ...(!existing ? { parents: [folderId] } : {}) };
-      const boundary = `optc_backup_${Date.now()}`;
-      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(buildBackupPayload(), null, 2)}\r\n--${boundary}--`;
-      const endpoint = existing
-        ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existing.id)}?uploadType=multipart`
-        : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
-      await driveRequest(endpoint, {
-        method: existing ? "PATCH" : "POST",
-        headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
-        body
-      });
-      setDriveStatus(`Connected · Last synced ${new Date().toLocaleTimeString()}`);
-    } catch (error) {
-      console.error("Google Drive sync failed", error);
-      if (error?.message?.includes("401")) driveAccessToken = "";
-      setDriveStatus("Sync failed. Click to reconnect and try again.", true);
-    } finally {
-      driveSyncInProgress = false;
-      if (driveSyncPending && driveAccessToken) uploadBackupToDrive();
-    }
-  }
-  settingsDriveSyncBtn?.addEventListener("click", () => {
-    if (settingsDriveSetupError) settingsDriveSetupError.hidden = true;
-    if (settingsDriveDialog) settingsDriveDialog.hidden = false;
-    settingsDriveConnect?.focus();
-  });
-  settingsDriveCancel?.addEventListener("click", () => {
-    if (settingsDriveDialog) settingsDriveDialog.hidden = true;
-  });
-  settingsDriveDialog?.addEventListener("click", (event) => {
-    if (event.target === settingsDriveDialog) settingsDriveDialog.hidden = true;
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && settingsDriveDialog && !settingsDriveDialog.hidden) {
-      settingsDriveDialog.hidden = true;
-    }
-  });
-  settingsDriveConnect?.addEventListener("click", async () => {
-    const clientId = localStorage.getItem(DRIVE_CLIENT_ID_KEY) || DRIVE_OAUTH_CLIENT_ID;
-    if (!clientId) {
-      if (settingsDriveSetupError) settingsDriveSetupError.hidden = false;
-      return;
-    }
-    if (settingsDriveDialog) settingsDriveDialog.hidden = true;
-    settingsDriveSyncBtn.disabled = true;
-    setDriveStatus("Connecting to Google Drive…");
-    try {
-      await loadGoogleIdentityServices();
-      if (!window.google?.accounts?.oauth2) throw new Error("Google sign-in could not be loaded.");
-      driveTokenClient = window.google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: "https://www.googleapis.com/auth/drive.file",
-        callback: (result) => {
-          settingsDriveSyncBtn.disabled = false;
-          if (result.error || !result.access_token) {
-            setDriveStatus("Google Drive connection failed.", true);
-            return;
-          }
-          driveAccessToken = result.access_token;
-          initializeDriveSync();
-        },
-        error_callback: () => {
-          settingsDriveSyncBtn.disabled = false;
-          setDriveStatus("Google Drive connection failed.", true);
-        }
-      });
-      driveTokenClient.requestAccessToken({ prompt: "consent" });
-    } catch (error) {
-      console.error("Google Drive connection failed", error);
-      settingsDriveSyncBtn.disabled = false;
-      setDriveStatus("Google sign-in could not be loaded. Check your connection and OAuth setup.", true);
-    }
-  });
-  async function initializeDriveSync() {
-    try {
-      setDriveStatus("Checking Google Drive…");
-      const folderId = await getOrCreateDriveFolder();
-      const existing = await findDriveItem(DRIVE_BACKUP_NAME, "application/json", folderId);
-      if (existing) {
-        const shouldRestore = window.confirm("A backup already exists in Google Drive. Load it on this device? Choose Cancel to keep this device’s data and upload it to Drive instead.");
-        if (shouldRestore) {
-          setDriveStatus("Loading backup from Google Drive…");
-          const response = await driveRequest(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?alt=media`);
-          applyImportedBackup(await response.json());
-          setDriveStatus("Backup loaded. Keeping this device in sync…");
-        }
-      }
-      uploadBackupToDrive();
-    } catch (error) {
-      console.error("Google Drive sync failed", error);
-      if (error?.message?.includes("401")) driveAccessToken = "";
-      setDriveStatus("Google Drive sync failed. Click to reconnect and try again.", true);
-    }
-  }
-  // Any application data change schedules a debounced Drive backup while the session is connected.
-  const driveWatchedKeys = new Set([STORAGE_KEY, UNIT_STATE_KEY, ISLAND_KEY, SHIPS_STATE_KEY, "baseTheme", "boxSort", "boxSortOrder"]);
-  const originalStorageSetItem = Storage.prototype.setItem;
-  Storage.prototype.setItem = function(key, value) {
-    originalStorageSetItem.call(this, key, value);
-    if (this === localStorage && driveWatchedKeys.has(String(key)) && driveAccessToken) {
-      window.clearTimeout(driveSyncTimer);
-      driveSyncTimer = window.setTimeout(uploadBackupToDrive, 10000);
-    }
-  };
+  const BACKUP_FILE_PREFIX = "ohara-db-backup";
   const CATALOG_PAGES = ["sugo", "rr", "f2p", "shop", "archive", "ships"];
 
   function cloneJsonSafe(value, fallback) {
@@ -4286,7 +3997,9 @@
 
   function exportBackupJson() {
     const payload = buildBackupPayload();
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    const stamp = `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}-${pad(now.getHours())}-${pad(now.getMinutes())}`;
     const filename = `${BACKUP_FILE_PREFIX}-${stamp}.json`;
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
